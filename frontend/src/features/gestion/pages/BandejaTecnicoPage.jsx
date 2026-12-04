@@ -6,12 +6,16 @@ import PrioridadTag from '../../../components/ui/PrioridadTag.jsx';
 import { interpretarError } from '../../../services/errores.js';
 import { iniciarAtencion, resolver } from '../../../services/solicitudes.api.js';
 import ModalResolucion from '../components/ModalResolucion.jsx';
+import Button from '../../../components/ui/Button.jsx';
+import FiltrosBandeja, { construirActivos } from '../components/FiltrosBandeja.jsx';
 import PestanasEstado from '../components/PestanasEstado.jsx';
 import RegionAviso from '../components/RegionAviso.jsx';
 import SlaIndicador from '../components/SlaIndicador.jsx';
 import useAhora from '../hooks/useAhora.js';
 import useAviso from '../hooks/useAviso.js';
 import useBandeja from '../hooks/useBandeja.js';
+import useCatalogosBandeja from '../hooks/useCatalogosBandeja.js';
+import useFiltrosBandeja from '../hooks/useFiltrosBandeja.js';
 import './BandejaTecnicoPage.css';
 
 // El API ya limita la bandeja a las solicitudes asignadas al técnico (RN-16).
@@ -36,8 +40,8 @@ const PESTANAS = [
  * API; tras cada acción refresca la lista y lo anuncia en una región `aria-live`.
  */
 export default function BandejaTecnicoPage() {
-  const [pestanaId, setPestanaId] = useState(PESTANAS[0].id);
-  const [pagina, setPagina] = useState(0);
+  const filtros = useFiltrosBandeja();
+  const catalogos = useCatalogosBandeja({ conTecnicos: false });
   const [iniciando, setIniciando] = useState(() => new Set());
   const [alerta, setAlerta] = useState('');
   const [resolviendo, setResolviendo] = useState(null);
@@ -49,13 +53,25 @@ export default function BandejaTecnicoPage() {
   const tituloRef = useRef(null);
   const pendienteFoco = useRef(false);
 
-  const pestana = PESTANAS.find((p) => p.id === pestanaId);
-  const bandeja = useBandeja({ estados: [pestana.estado], page: pagina });
+  // La vista va en la URL (`pestana`); desde el dashboard se llega con `estado` ASIGNADA o EN_ATENCION.
+  const pestana =
+    PESTANAS.find((p) => p.id === filtros.pestana) ??
+    PESTANAS.find((p) => p.estado === filtros.estado) ??
+    PESTANAS[0];
+  const pestanaId = pestana.id;
+  const bandeja = useBandeja({
+    ...filtros.consulta,
+    estados: [pestana.estado],
+    page: filtros.pagina,
+  });
   const ahora = useAhora();
+  const hayFiltrosSinBusqueda = construirActivos(filtros, catalogos).some((f) => f.id !== 'q');
 
   // Si la página actual quedó vacía (se inició su última fila), se retrocede a la anterior.
-  if (!bandeja.isLoading && !bandeja.error && bandeja.data.length === 0 && pagina > 0) {
-    setPagina(Math.min(pagina - 1, Math.max((bandeja.page?.totalPages ?? 1) - 1, 0)));
+  if (!bandeja.isLoading && !bandeja.error && bandeja.data.length === 0 && filtros.pagina > 0) {
+    filtros.setPagina(
+      Math.min(filtros.pagina - 1, Math.max((bandeja.page?.totalPages ?? 1) - 1, 0)),
+    );
   }
 
   // Al terminar el refetch tras una acción, el foco pasa al título (la fila ya pudo desaparecer).
@@ -67,8 +83,7 @@ export default function BandejaTecnicoPage() {
   }, [bandeja.isRefreshing]);
 
   const cambiarPestana = (id) => {
-    setPestanaId(id);
-    setPagina(0);
+    filtros.cambiar({ pestana: id, estado: '' });
     setAlerta('');
   };
 
@@ -125,10 +140,16 @@ export default function BandejaTecnicoPage() {
     {
       key: 'fechaLimiteSla',
       header: 'SLA',
+      sortable: true,
+      etiquetasOrden: {
+        asc: 'Vencimiento: más próximos primero',
+        desc: 'Vencimiento: más lejanos primero',
+      },
       render: (s) => (
         <SlaIndicador
           fechaLimiteSla={s.fechaLimiteSla}
           vencida={s.vencida}
+          porVencer={s.porVencer}
           estadoCodigo={s.estadoCodigo}
           ahora={ahora}
           mostrarPrefijo={false}
@@ -159,6 +180,7 @@ export default function BandejaTecnicoPage() {
         onChange={cambiarPestana}
         etiqueta="Estado"
       >
+        <FiltrosBandeja filtros={filtros} catalogos={catalogos} />
         <DataTable
           caption="Solicitudes asignadas"
           columns={columnas}
@@ -166,9 +188,24 @@ export default function BandejaTecnicoPage() {
           isLoading={bandeja.isLoading}
           error={bandeja.error}
           onRetry={bandeja.refetch}
-          emptyMessage={pestana.vacio}
+          emptyMessage={
+            hayFiltrosSinBusqueda ? 'No hay solicitudes con estos filtros' : pestana.vacio
+          }
+          emptyAction={
+            hayFiltrosSinBusqueda ? (
+              <Button variante="secundario" onClick={filtros.limpiar}>
+                Limpiar filtros
+              </Button>
+            ) : null
+          }
+          filtrosActivos={hayFiltrosSinBusqueda}
+          sort={filtros.orden}
+          onSortChange={filtros.cambiarOrden}
+          search={filtros.busqueda}
+          onSearchChange={filtros.setBusqueda}
+          appliedSearch={filtros.q}
           page={bandeja.page}
-          onPageChange={setPagina}
+          onPageChange={filtros.setPagina}
           renderActions={(s) =>
             pestana.estado === 'ASIGNADA' ? (
               <button

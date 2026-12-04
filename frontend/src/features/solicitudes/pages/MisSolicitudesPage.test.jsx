@@ -1,7 +1,7 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { problema } from '../../../test/handlers/gestion.js';
 import {
@@ -224,5 +224,132 @@ describe('MisSolicitudesPage', () => {
     expect(within(primera).getByText(misSolicitudesEjemplo[0].codigo)).toBeInTheDocument();
     expect(within(primera).getByText('Registrada')).toBeInTheDocument();
     expect(within(primera).getByRole('link')).toHaveAttribute('href', '/solicitudes/150');
+  });
+});
+
+// #429: filtros de periodo, categoría, prioridad y orden, reflejados en la URL.
+describe('MisSolicitudesPage · filtros (#429)', () => {
+  let ubicacion;
+  function Sonda() {
+    ubicacion = useLocation();
+    return null;
+  }
+
+  function renderConUrl(url = '/mis-solicitudes') {
+    return render(
+      <MemoryRouter initialEntries={[url]}>
+        <Sonda />
+        <Routes>
+          <Route path="/mis-solicitudes" element={<MisSolicitudesPage />} />
+          <Route path="/solicitudes/nueva" element={<p>Nueva solicitud</p>} />
+          <Route path="/solicitudes/:id" element={<p>Detalle de la solicitud</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('"Última semana" y la categoría envían desde, hasta e idCategoria, y vuelven a la página 0', async () => {
+    const user = userEvent.setup();
+    const consultas = simularLista();
+    renderConUrl();
+    await screen.findByRole('table', { name: 'Mis solicitudes' });
+    await user.click(screen.getByRole('button', { name: 'Siguiente' }));
+    await waitFor(() => expect(consultas.at(-1)).toMatchObject({ page: '1' }));
+
+    await user.click(screen.getByRole('radio', { name: 'Última semana' }));
+    await waitFor(() =>
+      expect(consultas.at(-1)).toMatchObject({
+        page: '0',
+        desde: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      }),
+    );
+    expect(consultas.at(-1).hasta).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(consultas.at(-1).desde < consultas.at(-1).hasta).toBe(true);
+
+    await seleccionar(user, await screen.findByLabelText('Categoría'), 'Equipos de Cómputo');
+    await waitFor(() => expect(consultas.at(-1)).toMatchObject({ idCategoria: '2', page: '0' }));
+    expect(ubicacion.search).toContain('periodo=semana');
+    expect(ubicacion.search).toContain('idCategoria=2');
+  });
+
+  it('lee los filtros de la URL al cargar (F5) y los muestra como chips', async () => {
+    const consultas = simularLista();
+    renderConUrl(
+      '/mis-solicitudes?periodo=personalizado&desde=2026-10-01&hasta=2026-10-31&estado=CERRADA&sort=fechaRegistro,asc',
+    );
+    await screen.findByRole('table', { name: 'Mis solicitudes' });
+
+    expect(consultas[0]).toMatchObject({
+      desde: '2026-10-01',
+      hasta: '2026-10-31',
+      estado: 'CERRADA',
+      sort: 'fechaRegistro,asc',
+    });
+    expect(screen.getByRole('radio', { name: 'Personalizado' })).toBeChecked();
+    expect(screen.getByLabelText('Desde')).toHaveValue('2026-10-01');
+    expect(
+      screen.getByRole('button', { name: 'Quitar filtro Estado: Cerrada' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Fecha' })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
+  });
+
+  it('ordena por la cabecera Estado y lo escribe en la URL', async () => {
+    const user = userEvent.setup();
+    const consultas = simularLista();
+    renderConUrl();
+    await screen.findByRole('table', { name: 'Mis solicitudes' });
+
+    await user.click(screen.getByRole('button', { name: 'Estado' }));
+    await waitFor(() => expect(consultas.at(-1)).toMatchObject({ sort: 'estado.orden,asc' }));
+    expect(ubicacion.search).toContain('sort=estado.orden%2Casc');
+  });
+
+  it('un chip se quita solo y "Limpiar" quita todos', async () => {
+    const user = userEvent.setup();
+    const consultas = simularLista();
+    renderConUrl('/mis-solicitudes?estado=CERRADA&periodo=mes');
+    await screen.findByRole('table', { name: 'Mis solicitudes' });
+
+    await user.click(screen.getByRole('button', { name: 'Quitar filtro Estado: Cerrada' }));
+    await waitFor(() => expect(consultas.at(-1)).not.toHaveProperty('estado'));
+    expect(consultas.at(-1)).toHaveProperty('desde');
+
+    await user.click(screen.getByRole('button', { name: 'Limpiar todos los filtros' }));
+    await waitFor(() => expect(consultas.at(-1)).toEqual({ page: '0', size: '20' }));
+    expect(ubicacion.search).toBe('');
+  });
+
+  it('sin resultados con filtros muestra el vacío con "Limpiar filtros" y sin ofrecer crear', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(RUTA_API, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        return params.has('estado')
+          ? HttpResponse.json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 })
+          : responderMisSolicitudes(request);
+      }),
+    );
+    renderConUrl('/mis-solicitudes?estado=CERRADA');
+
+    await screen.findByText('No hay solicitudes con estos filtros');
+    expect(screen.queryByRole('link', { name: 'Crear una' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    await waitFor(() => expect(filasActuales()).toHaveLength(20));
+    expect(ubicacion.search).toBe('');
+  });
+
+  it('un rango con desde posterior a hasta no consulta y muestra el error', async () => {
+    const consultas = simularLista();
+    renderConUrl('/mis-solicitudes?periodo=personalizado&desde=2026-10-01&hasta=2026-10-31');
+    await screen.findByRole('table', { name: 'Mis solicitudes' });
+    const antes = consultas.length;
+
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-11-15' } });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('no puede ser posterior');
+    expect(consultas).toHaveLength(antes);
   });
 });

@@ -32,13 +32,13 @@ SELECT
     END
 FROM (
     SELECT 'DASH-02-MTTR-2H' AS codigo, 'Resuelta en 2 horas' AS titulo,
-        CAST('2025-01-01 00:00:00' AS DATETIME) AS fecha_registro, 2 AS horas_resolucion, 'RESUELTA' AS estado
+        CAST('2025-01-01 12:00:00' AS DATETIME) AS fecha_registro, 2 AS horas_resolucion, 'RESUELTA' AS estado
     UNION ALL
-    SELECT 'DASH-02-MTTR-4H', 'Resuelta en 4 horas', CAST('2025-01-01 00:00:00' AS DATETIME), 4, 'RESUELTA'
+    SELECT 'DASH-02-MTTR-4H', 'Resuelta en 4 horas', CAST('2025-01-01 12:00:00' AS DATETIME), 4, 'RESUELTA'
     UNION ALL
-    SELECT 'DASH-02-MTTR-6H', 'Resuelta en 6 horas', CAST('2025-01-01 00:00:00' AS DATETIME), 6, 'RESUELTA'
+    SELECT 'DASH-02-MTTR-6H', 'Resuelta en 6 horas', CAST('2025-01-01 12:00:00' AS DATETIME), 6, 'RESUELTA'
     UNION ALL
-    SELECT 'DASH-02-MTTR-OPEN', 'Aún abierta', CAST('2025-01-01 00:00:00' AS DATETIME), NULL, 'REGISTRADA'
+    SELECT 'DASH-02-MTTR-OPEN', 'Aún abierta', CAST('2025-01-01 12:00:00' AS DATETIME), NULL, 'REGISTRADA'
 ) fixture
 JOIN usuarios usuario ON usuario.codigo_institucional = 'DASH01-EST-001'
 JOIN categorias categoria ON categoria.nombre = 'Electricidad'

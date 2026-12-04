@@ -1,0 +1,57 @@
+/* Chips de filtros activos: objetivo táctil de 44 px y salto de línea en pantallas angostas. */
+.filtros-activos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+.filtros-activos__lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filtros-activos__chip,
+.filtros-activos__limpiar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  max-width: 100%;
+  min-height: var(--touch-target, 44px);
+  padding: 0 var(--space-3, 12px);
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--font-size-small, 0.875rem);
+  cursor: pointer;
+}
+
+.filtros-activos__chip {
+  background: var(--tinte-primary, rgb(29 78 216 / 0.12));
+  border: 1px solid transparent;
+  color: var(--color-primary-hover, #1e40af);
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.filtros-activos__chip:hover {
+  border-color: var(--color-primary, #1d4ed8);
+}
+
+.filtros-activos__limpiar {
+  background: transparent;
+  border: 1px solid var(--color-border-control, #6b7280);
+  color: var(--color-text, #111827);
+}
+
+.filtros-activos__chip:focus-visible,
+.filtros-activos__limpiar:focus-visible {
+  outline: 3px solid var(--color-focus, #2563eb);
+  outline-offset: 2px;
+}

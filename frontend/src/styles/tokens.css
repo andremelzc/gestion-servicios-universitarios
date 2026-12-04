@@ -39,6 +39,12 @@
   --color-estado-resuelta: #059669;
   --color-estado-cerrada: #047857;
 
+  /* Color · series de los gráficos del dashboard (AUD-20): las que no tienen color semántico.
+     Las demás series usan --color-primary, --color-success, --color-warning y --color-danger. */
+  --color-chart-violeta: #7c3aed;
+  --color-chart-cian: #0e7490;
+  --color-chart-rosa: #be185d;
+
   /* Color · capas y controles deshabilitados (referenciados por Modal y ModalAsignación). */
   --color-overlay: rgb(17 24 39 / 0.6);
   --color-disabled-bg: #e5e7eb;

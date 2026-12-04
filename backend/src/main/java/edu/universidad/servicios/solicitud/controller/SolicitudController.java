@@ -3,6 +3,7 @@ package edu.universidad.servicios.solicitud.controller;
 import edu.universidad.servicios.auth.security.UsuarioDetails;
 import edu.universidad.servicios.common.validation.PaginacionValidator;
 import edu.universidad.servicios.solicitud.dto.*;
+import edu.universidad.servicios.solicitud.service.BandejaFiltros;
 import edu.universidad.servicios.solicitud.service.SolicitudConsultaService;
 import edu.universidad.servicios.solicitud.service.SolicitudService;
 import edu.universidad.servicios.solicitud.service.SolicitudWorkflowService;
@@ -35,7 +36,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -89,7 +90,7 @@ public class SolicitudController {
     @PreAuthorize("isAuthenticated()")
     @Operation(
             summary = "Listar mis solicitudes",
-            description = "Retorna el listado paginado de solicitudes registradas por el usuario solicitante autenticado con filtros opcionales por estado y búsqueda textual."
+            description = "Retorna el listado paginado de solicitudes registradas por el usuario solicitante autenticado con filtros opcionales por estado, categoría, prioridad, rango de fechas (hora de Lima) y búsqueda textual."
     )
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Página de solicitudes del usuario"),
@@ -101,13 +102,22 @@ public class SolicitudController {
             @RequestParam(required = false) String estado,
             @Parameter(description = "Texto a buscar en código, título o descripción")
             @RequestParam(required = false) String q,
+            @Parameter(description = "Día inicial de registro, yyyy-MM-dd, hora de Lima, inclusivo")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @Parameter(description = "Día final de registro, yyyy-MM-dd, hora de Lima, inclusivo")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @Parameter(description = "ID de categoría")
+            @RequestParam(required = false) Integer idCategoria,
+            @Parameter(description = "ID de prioridad")
+            @RequestParam(required = false) Integer idPrioridad,
             @PageableDefault(size = 20, sort = "fechaRegistro", direction = Sort.Direction.DESC) Pageable pageable,
             @AuthenticationPrincipal UsuarioDetails usuarioDetails,
             Authentication authentication
     ) {
         Usuario solicitante = resolverUsuario(usuarioDetails, authentication);
         PaginacionValidator.validar(pageable, SolicitudConsultaService.SORT_WHITELIST);
-        Page<SolicitudResumenResponse> response = solicitudConsultaService.listarMisSolicitudes(solicitante, estado, q, pageable);
+        Page<SolicitudResumenResponse> response = solicitudConsultaService.listarMisSolicitudes(
+                solicitante, estado, q, desde, hasta, idCategoria, idPrioridad, pageable);
         return ResponseEntity.ok(response);
     }
 
@@ -225,14 +235,28 @@ public class SolicitudController {
             @RequestParam(value = "idCategoria", required = false) Integer idCategoria,
             @Parameter(description = "ID de técnico asignado")
             @RequestParam(value = "idTecnico", required = false) Long idTecnico,
-            @Parameter(description = "Texto a buscar en código o título")
+            @Parameter(description = "Texto a buscar en código, título, descripción, nombre/apellido o código institucional del solicitante")
             @RequestParam(value = "q", required = false) String q,
-            @Parameter(description = "Fecha inicial de registro (ISO DATE_TIME)")
-            @RequestParam(value = "desde", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime desde,
-            @Parameter(description = "Fecha final de registro (ISO DATE_TIME)")
-            @RequestParam(value = "hasta", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime hasta,
+            @Parameter(description = "Día inicial de registro, yyyy-MM-dd, hora de Lima, inclusivo")
+            @RequestParam(value = "desde", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @Parameter(description = "Día final de registro, yyyy-MM-dd, hora de Lima, inclusivo")
+            @RequestParam(value = "hasta", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @Parameter(description = "Día inicial de resolución, yyyy-MM-dd, hora de Lima, inclusivo")
+            @RequestParam(value = "resueltaDesde", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate resueltaDesde,
+            @Parameter(description = "Día final de resolución, yyyy-MM-dd, hora de Lima, inclusivo")
+            @RequestParam(value = "resueltaHasta", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate resueltaHasta,
+            @Parameter(description = "Día inicial de cierre, yyyy-MM-dd, hora de Lima, inclusivo")
+            @RequestParam(value = "cerradaDesde", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate cerradaDesde,
+            @Parameter(description = "Día final de cierre, yyyy-MM-dd, hora de Lima, inclusivo")
+            @RequestParam(value = "cerradaHasta", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate cerradaHasta,
+            @Parameter(description = "Día inicial del límite SLA, yyyy-MM-dd, hora de Lima, inclusivo")
+            @RequestParam(value = "limiteDesde", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate limiteDesde,
+            @Parameter(description = "Día final del límite SLA, yyyy-MM-dd, hora de Lima, inclusivo")
+            @RequestParam(value = "limiteHasta", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate limiteHasta,
             @Parameter(description = "Filtrar únicamente solicitudes con SLA vencido")
             @RequestParam(value = "vencidas", required = false) Boolean vencidas,
+            @Parameter(description = "Solicitudes no atendidas cuyo límite SLA vence dentro de las próximas 4 horas y aún no vencieron")
+            @RequestParam(value = "porVencer", required = false) Boolean porVencer,
             @PageableDefault(size = 20, sort = "fechaRegistro", direction = Sort.Direction.DESC) Pageable pageable,
             @AuthenticationPrincipal UsuarioDetails usuarioDetails,
             Authentication authentication
@@ -240,7 +264,11 @@ public class SolicitudController {
         Usuario usuario = resolverUsuario(usuarioDetails, authentication);
         PaginacionValidator.validar(pageable, SolicitudConsultaService.SORT_WHITELIST);
         Page<SolicitudResumenResponse> response = solicitudConsultaService.listarBandeja(
-                usuario, estados, idPrioridad, idCategoria, idTecnico, q, desde, hasta, vencidas, pageable);
+                usuario,
+                new BandejaFiltros(estados, idPrioridad, idCategoria, idTecnico, q, desde, hasta,
+                        resueltaDesde, resueltaHasta, cerradaDesde, cerradaHasta, limiteDesde, limiteHasta,
+                        vencidas, porVencer),
+                pageable);
         return ResponseEntity.ok(response);
     }
 

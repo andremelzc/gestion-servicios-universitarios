@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { COLOR_PRIMARIO } from '../chartUtils.js';
 import ResponsableBarChart from './ResponsableBarChart.jsx';
 
 // CA-9: ejemplo de la spec (Carlos 18, Lucía 11), de mayor a menor.
@@ -44,7 +45,7 @@ describe('ResponsableBarChart', () => {
     const barras = [...container.querySelectorAll('.recharts-bar-rectangle path')].map((p) =>
       p.getAttribute('fill'),
     );
-    expect(barras).toEqual(['#1D4ED8', '#1D4ED8']);
+    expect(barras).toEqual([COLOR_PRIMARIO, COLOR_PRIMARIO]);
   });
 
   it('[US-30 CA-13] "Ver datos" muestra la tabla con las solicitudes asignadas', async () => {
