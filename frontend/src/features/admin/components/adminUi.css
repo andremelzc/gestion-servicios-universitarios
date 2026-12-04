@@ -133,3 +133,9 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
+
+/* Motivo visible de una acción no disponible (no depende de tooltip ni de color). */
+.admin-nota {
+  color: var(--color-text-muted, var(--color-text));
+  font-size: var(--font-size-small);
+}

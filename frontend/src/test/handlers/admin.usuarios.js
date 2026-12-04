@@ -24,6 +24,8 @@ const SEMILLA = [
   rol,
   idArea,
   activo,
+  // ADR-016: solo Luis (id 2) y Marta (id 3) tienen sesión viva en la semilla.
+  sesionActiva: [2, 3].includes(i + 1),
 }));
 
 let usuarios = structuredClone(SEMILLA);
@@ -129,6 +131,7 @@ export const handlersUsuarios = [
       rol: cuerpo.rol,
       idArea: cuerpo.idArea ?? null,
       activo: true,
+      sesionActiva: false,
     };
     usuarios.push(nuevo);
     // La contraseña nunca se devuelve (CA-9).
@@ -154,6 +157,30 @@ export const handlersUsuarios = [
     if (!usuario) return noEncontrado(request);
     usuario.activo = true;
     return HttpResponse.json(usuario);
+  }),
+
+  // ADR-016: detalle de la sesión viva y cierre forzado (204; 409 si no hay sesión activa).
+  http.get('*/api/v1/admin/usuarios/:id/sesion', ({ params, request }) => {
+    const usuario = buscar(params);
+    if (!usuario) return noEncontrado(request);
+    return HttpResponse.json(
+      usuario.sesionActiva
+        ? {
+            activa: true,
+            inicio: '2026-12-04T12:00:00Z',
+            ultimoMovimiento: '2026-12-04T12:10:00Z',
+            navegador: 'Chrome en Windows',
+          }
+        : { activa: false, inicio: null, ultimoMovimiento: null, navegador: null },
+    );
+  }),
+
+  http.delete('*/api/v1/admin/usuarios/:id/sesion', ({ params, request }) => {
+    const usuario = buscar(params);
+    if (!usuario) return noEncontrado(request);
+    if (!usuario.sesionActiva) return conflicto('El usuario no tiene una sesión activa.', request);
+    usuario.sesionActiva = false;
+    return new HttpResponse(null, { status: 204 });
   }),
 
   // Baja lógica (RN-14). CA-11: 409 si es el usuario de la sesión o el único admin activo.

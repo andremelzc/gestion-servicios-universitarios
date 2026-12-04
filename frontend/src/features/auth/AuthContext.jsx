@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../../services/apiClient.js';
+import { obtenerIdDispositivo } from '../../services/dispositivo.js';
 
 // Clave única de sesión (backlog AUTH-03; ADR-004: solo JWT + usuario, sin datos sensibles extra).
 export const STORAGE_KEY = 'gestion_univ_auth';
@@ -74,7 +75,8 @@ function aSesion(cuerpo) {
 // que el resto de la app, y `/auth/login` ya está excluido del 401 global ahí mismo
 // (ese 401 lo pinta LoginPage).
 async function postAuth(ruta, payload) {
-  const cuerpo = await apiClient.post(ruta, payload);
+  // ADR-016 §3: el id del navegador identifica "el mismo dispositivo" en login y registro.
+  const cuerpo = await apiClient.post(ruta, { ...payload, idDispositivo: obtenerIdDispositivo() });
   if (!cuerpo || typeof cuerpo.token !== 'string') {
     // 2xx sin token: contrato roto; `interpretarError` lo pinta como error inesperado.
     throw { status: 500, detail: null, errores: {}, traceId: null };
@@ -121,11 +123,37 @@ export function AuthProvider({ children }) {
     return sesion.usuario;
   }, []);
 
+  // Sincronización entre pestañas (ADR-016): si otra pestaña cierra la sesión (o la 401 global la
+  // borra), `localStorage` emite `storage` aquí y esta pestaña también queda sin sesión; las rutas
+  // protegidas la llevan a /login. `key === null` es `localStorage.clear()`.
+  useEffect(() => {
+    const alCambiarAlmacen = (evento) => {
+      if (evento.key !== null && evento.key !== STORAGE_KEY) return;
+      if (evento.key === STORAGE_KEY && evento.newValue !== null) return;
+      setToken(null);
+      setUsuario(null);
+    };
+    window.addEventListener('storage', alCambiarAlmacen);
+    return () => window.removeEventListener('storage', alCambiarAlmacen);
+  }, []);
+
+  // ADR-016 §5: el cierre de sesión revoca la sesión en el servidor (`POST /auth/logout`). Lo local
+  // se limpia siempre y primero: si la red falla, el usuario sale igual (la sesión del servidor
+  // caduca por inactividad). Devuelve una promesa que nunca rechaza.
   const logout = useCallback(() => {
+    const tokenActual = token;
     borrarSesionPersistida();
     setToken(null);
     setUsuario(null);
-  }, []);
+    if (!tokenActual) return Promise.resolve();
+    return apiClient
+      .post('/auth/logout', undefined, {
+        headers: { Authorization: `Bearer ${tokenActual}` },
+        ignorar401: true,
+      })
+      .then(() => undefined)
+      .catch(() => undefined);
+  }, [token]);
 
   const updateUsuario = useCallback(
     (cambios) => {
