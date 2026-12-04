@@ -85,7 +85,7 @@ class OpenApiHttpTest {
                     jsonPath(
                         "$.paths['/api/v1/dashboard/kpis'].get.summary"
                     ).value(
-                        "Obtener indicadores de solicitudes y tiempo promedio de atención"
+                        "Obtener indicadores de solicitudes, SLA y tiempo promedio de atención"
                     )
                 )
                 .andExpect(
