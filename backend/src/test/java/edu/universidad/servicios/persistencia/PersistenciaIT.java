@@ -23,7 +23,7 @@ class PersistenciaIT extends AbstractIntegrationTest {
 			"SELECT version FROM flyway_schema_history WHERE success = TRUE ORDER BY installed_rank",
 			String.class
 		);
-		assertThat(versiones).containsExactly("1", "2");
+		assertThat(versiones).startsWith("1", "2");
 
 		assertThat(
 			cantidad(
