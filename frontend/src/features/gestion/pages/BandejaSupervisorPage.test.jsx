@@ -496,6 +496,91 @@ describe('BandejaSupervisorPage · filtros de fecha y urgencia (#431)', () => {
     expect(consultas).toHaveLength(antes);
   });
 
+  it('"Más fechas" envía resolución, cierre y SLA con los nombres del API y los muestra como chips', async () => {
+    const consultas = espiarBandeja();
+    renderConUrl('/bandeja?pestana=todas');
+    await screen.findByText('SOL-2026-0150');
+
+    const mas = screen.getByRole('button', { name: 'Más fechas' });
+    expect(mas).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('group', { name: 'Fecha de resolución' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Solo hay fecha de resolución/)).not.toBeInTheDocument();
+
+    await userEvent.click(mas);
+    expect(mas).toHaveAttribute('aria-expanded', 'true');
+    for (const [nombre, atajo] of [
+      ['Fecha de resolución', 'Último día'],
+      ['Fecha de cierre', 'Última semana'],
+      ['Fecha límite de SLA', 'Último mes'],
+    ]) {
+      const grupo = screen.getByRole('group', { name: nombre });
+      await userEvent.click(within(grupo).getByRole('radio', { name: atajo }));
+    }
+
+    await waitFor(() => expect(ultima(consultas).has('limiteDesde')).toBe(true));
+    const consulta = ultima(consultas);
+    expect(consulta.get('resueltaDesde')).toBe(consulta.get('resueltaHasta'));
+    expect(consulta.get('cerradaDesde')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(consulta.get('limiteHasta')).toBe(consulta.get('resueltaHasta'));
+    expect(consulta.has('desde')).toBe(false);
+    expect(consulta.has('estado')).toBe(false);
+    expect(ubicacion.search).toContain('resPeriodo=dia');
+    expect(ubicacion.search).toContain('cerPeriodo=semana');
+    expect(ubicacion.search).toContain('limPeriodo=mes');
+    expect(screen.getByText(/^Solo hay fecha de resolución/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /^Quitar filtro Cerrada: / }));
+    await waitFor(() => expect(ultima(consultas).has('cerradaDesde')).toBe(false));
+    expect(ultima(consultas).has('resueltaDesde')).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Limpiar todos los filtros' }));
+    await waitFor(() => expect(ultima(consultas).has('limiteDesde')).toBe(false));
+    expect(ultima(consultas).has('resueltaDesde')).toBe(false);
+    expect(ubicacion.search).not.toContain('Periodo');
+  });
+
+  it('restaura de la URL los rangos, abre "Más fechas" y ofrece chips quitables', async () => {
+    const consultas = espiarBandeja();
+    renderConUrl(
+      '/bandeja?pestana=todas&resPeriodo=personalizado&resDesde=2026-11-01&resHasta=2026-11-07&limPeriodo=semana',
+    );
+    await screen.findByText('SOL-2026-0150');
+
+    expect(consultas[0].get('resueltaDesde')).toBe('2026-11-01');
+    expect(consultas[0].get('resueltaHasta')).toBe('2026-11-07');
+    expect(consultas[0].has('limiteDesde')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Más fechas' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Quitar filtro Resuelta: 1 al 7 de noviembre' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Quitar filtro Límite SLA: / })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Filtros \(2 activos\)/ })).toBeInTheDocument();
+  });
+
+  it('con un estado elegido no muestra la ayuda de fecha de resolución', async () => {
+    espiarBandeja();
+    renderConUrl('/bandeja?pestana=todas&estado=RESUELTA&cerPeriodo=mes');
+    await screen.findByText('SOL-2026-0150');
+    expect(screen.queryByText(/Solo hay fecha de resolución/)).not.toBeInTheDocument();
+  });
+
+  it('un rango de cierre con desde posterior a hasta no consulta y anuncia el error', async () => {
+    const consultas = espiarBandeja();
+    renderConUrl('/bandeja?cerPeriodo=personalizado&cerDesde=2026-11-01&cerHasta=2026-11-07');
+    await screen.findByText('SOL-2026-0150');
+    const antes = consultas.length;
+
+    const grupo = screen.getByRole('group', { name: 'Fecha de cierre' }).closest('.rango-fechas');
+    fireEvent.change(within(grupo).getByLabelText('Desde'), { target: { value: '2026-11-20' } });
+
+    expect(await within(grupo).findByRole('alert')).toHaveTextContent('no puede ser posterior');
+    expect(within(grupo).getByLabelText('Desde')).toBeInvalid();
+    expect(consultas).toHaveLength(antes);
+  });
+
   it('sin resultados con filtros ofrece "Limpiar filtros"', async () => {
     espiarBandeja((params) => paginaDe(params.has('porVencer') ? [] : [resumenEjemplo]));
     renderConUrl('/bandeja?pestana=todas&urgencia=porVencer');

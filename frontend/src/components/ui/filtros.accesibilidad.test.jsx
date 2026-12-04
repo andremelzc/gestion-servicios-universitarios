@@ -67,6 +67,12 @@ describe('filtros · etiquetas y nombres accesibles', () => {
       q: 'wifi',
       cambiar: vi.fn(),
       cambiarPeriodo: vi.fn(),
+      fechas: {
+        resuelta: { atajo: 'semana', desde: '2026-11-01', hasta: '2026-11-07' },
+        cerrada: { atajo: '', desde: '', hasta: '' },
+        limite: { atajo: '', desde: '', hasta: '' },
+      },
+      cambiarFecha: vi.fn(),
       setBusqueda: vi.fn(),
       limpiar: vi.fn(),
     };
@@ -79,6 +85,14 @@ describe('filtros · etiquetas y nombres accesibles', () => {
     expect(screen.getByLabelText('Desde')).toHaveAttribute('type', 'date');
     expect(screen.getByLabelText('Hasta')).toHaveAttribute('type', 'date');
     expect(screen.getByLabelText('Urgencia')).toBeInTheDocument();
+    // "Más fechas" se abre solo porque hay una fecha activa, y cada rango es un grupo con nombre.
+    expect(screen.getByRole('button', { name: 'Más fechas' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    for (const nombre of ['Fecha de resolución', 'Fecha de cierre', 'Fecha límite de SLA']) {
+      expect(screen.getByRole('group', { name: nombre })).toBeInTheDocument();
+    }
   });
 
   it('dashboard: todos los controles tienen nombre', () => {
