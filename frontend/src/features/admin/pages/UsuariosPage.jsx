@@ -5,6 +5,9 @@ import Toast from '../../../components/ui/Toast.jsx';
 import DataTable from '../../../components/ui/DataTable.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useAreas } from '../../dashboard/hooks/useAreas.js';
+import { apiClient } from '../../../services/apiClient.js';
+import { interpretarError } from '../../../services/errores.js';
+import ConfirmarCierreSesion from '../components/ConfirmarCierreSesion.jsx';
 import ConfirmarDesactivacion from '../components/ConfirmarDesactivacion.jsx';
 import UsuarioFormModal from '../components/UsuarioFormModal.jsx';
 import useCrud from '../hooks/useCrud.js';
@@ -31,19 +34,42 @@ export default function UsuariosPage() {
   const crud = useCrud('/admin/usuarios', { paramInactivos, filtros: { rol, idArea } });
   const { usuario: sesion } = useAuth(); // CA-11: no se ofrece la baja de la cuenta propia
   const { areas, error: errorAreas, reintentar: reintentarAreas } = useAreas(true);
-  const [dialogo, setDialogo] = useState(null); // { tipo: 'crear' | 'editar' | 'desactivar', fila? }
+  // { tipo: 'crear' | 'editar' | 'desactivar' | 'sesion', fila? }
+  const [dialogo, setDialogo] = useState(null);
   const [aviso, setAviso] = useState('');
+  const [cerrandoSesion, setCerrandoSesion] = useState(false);
+  const [errorSesion, setErrorSesion] = useState(null);
   const { general, campos } = crud.errorMutacion ?? SIN_ERROR;
 
   const abrir = (siguiente) => {
     crud.limpiarErrorMutacion();
+    setErrorSesion(null);
     setAviso('');
     setDialogo(siguiente);
   };
   const cerrar = () => {
     crud.limpiarErrorMutacion();
+    setErrorSesion(null);
     setDialogo(null);
   };
+
+  // ADR-016 §5: cierre forzado (`DELETE /admin/usuarios/{id}/sesion`, 204; 409 si ya no hay sesión).
+  // No es una mutación del CRUD (no cambia el usuario): se refresca el listado para que la fila
+  // refleje `sesionActiva`, también tras un 409 (la sesión ya se había cerrado).
+  async function cerrarSesionDe(fila) {
+    setErrorSesion(null);
+    setCerrandoSesion(true);
+    try {
+      await apiClient.del(`/admin/usuarios/${fila.id}/sesion`);
+      setDialogo(null);
+      setAviso(`Sesión de «${nombreDe(fila)}» cerrada.`);
+    } catch (error) {
+      setErrorSesion(interpretarError(error).general);
+    } finally {
+      setCerrandoSesion(false);
+      crud.refetch();
+    }
+  }
 
   // Si la mutación falla, el diálogo sigue abierto y `errorMutacion` lleva el motivo.
   async function ejecutar(mutacion, mensaje) {
@@ -65,6 +91,45 @@ export default function UsuariosPage() {
     setAviso(''); // un éxito anterior no debe quedar junto a un error nuevo
     return ejecutar(() => crud.reactivar(fila.id), `Usuario «${nombreDe(fila)}» reactivado.`);
   };
+  // "Cerrar sesión": solo con sesión viva y que no sea la propia (cerrarla sacaría al administrador
+  // de la pantalla; para eso está el menú de usuario). Si no aplica, queda con `aria-disabled` (en
+  // el orden de tabulación) y el motivo se ve como texto, no solo como tooltip.
+  const botonCerrarSesion = (fila) => {
+    const motivo =
+      fila.id === sesion?.id
+        ? 'Es tu sesión actual: ciérrala desde el menú de usuario.'
+        : !fila.sesionActiva
+          ? 'Sin sesión activa.'
+          : null;
+    if (!motivo) {
+      return (
+        <button
+          type="button"
+          className="admin-boton"
+          aria-label={`Cerrar sesión de ${nombreDe(fila)}`}
+          onClick={() => abrir({ tipo: 'sesion', fila })}
+        >
+          Cerrar sesión
+        </button>
+      );
+    }
+    return (
+      <>
+        <button
+          type="button"
+          className="admin-boton"
+          aria-label={`Cerrar sesión de ${nombreDe(fila)}`}
+          aria-disabled="true"
+          aria-describedby={`sin-sesion-${fila.id}`}
+        >
+          Cerrar sesión
+        </button>
+        <span id={`sin-sesion-${fila.id}`} className="admin-nota">
+          {motivo}
+        </span>
+      </>
+    );
+  };
   const formularioAbierto = dialogo?.tipo === 'crear' || dialogo?.tipo === 'editar';
 
   const nombreArea = useMemo(() => new Map(areas.map((a) => [a.id, a.nombre])), [areas]);
@@ -84,6 +149,11 @@ export default function UsuariosPage() {
         u.idArea == null ? 'Sin área' : (nombreArea.get(u.idArea) ?? `Área ${u.idArea}`),
     },
     { key: 'activo', header: 'Estado', tipo: 'activo' },
+    {
+      key: 'sesionActiva',
+      header: 'Sesión activa',
+      render: (u) => (u.sesionActiva ? 'Sí' : 'No'),
+    },
   ];
 
   const filtros = (
@@ -180,6 +250,7 @@ export default function UsuariosPage() {
               >
                 Editar
               </button>
+              {botonCerrarSesion(fila)}
               {fila.id === sesion?.id ? (
                 // CA-11: no se puede desactivar la cuenta propia. `aria-disabled` (y no
                 // `disabled`) deja el botón en el orden de tabulación para anunciar el motivo.
@@ -247,6 +318,14 @@ export default function UsuariosPage() {
         }
         isSaving={crud.isSaving}
         error={general}
+      />
+      <ConfirmarCierreSesion
+        isOpen={dialogo?.tipo === 'sesion'}
+        nombre={dialogo?.fila ? nombreDe(dialogo.fila) : ''}
+        onCancel={cerrar}
+        onConfirm={() => cerrarSesionDe(dialogo.fila)}
+        isSaving={cerrandoSesion}
+        error={errorSesion}
       />
     </main>
   );

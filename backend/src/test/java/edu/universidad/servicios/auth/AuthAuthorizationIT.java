@@ -575,6 +575,6 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(cambiarBody)
             )
-            .andExpect(status().isForbidden());
+            .andExpect(status().isUnauthorized());
     }
 }

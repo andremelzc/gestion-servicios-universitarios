@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { rolPuedeAcceder } from '../../app/rutasAcceso.js';
 import { tituloDeRuta, useTituloBase } from '../../app/titulos.js';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
+import AvisoInactividad from '../../features/auth/components/AvisoInactividad.jsx';
 import { SECCIONES_ADMIN } from '../../features/admin/secciones.js';
 import Icon from '../ui/Icon.jsx';
 import useMediaQuery from '../ui/useMediaQuery.js';
@@ -284,6 +285,7 @@ export default function AppShell({ children }) {
           {children}
         </div>
       </div>
+      <AvisoInactividad />
     </div>
   );
 }

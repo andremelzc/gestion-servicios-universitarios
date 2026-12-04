@@ -235,7 +235,7 @@ class AdminUsuariosIT extends AbstractIntegrationTest {
                 "Bearer " + token
             )
         ).andExpect(status().isConflict());
-        mvc.perform(get("/api/v1/roles")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/roles")).andExpect(status().isUnauthorized());
         mvc.perform(
             get("/api/v1/admin/usuarios")
                 .header("Authorization", "Bearer " + token)
