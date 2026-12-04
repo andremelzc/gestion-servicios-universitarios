@@ -1,5 +1,6 @@
 package edu.universidad.servicios.dashboard.controller;
 
+import edu.universidad.servicios.config.TokenTestSupport;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -79,6 +80,8 @@ class DashboardHttpIT {
 
     @Autowired
     private JwtService jwt;
+    @Autowired
+    private edu.universidad.servicios.auth.sesion.SesionService sesiones;
 
     @Autowired
     private UsuarioRepository usuarios;
@@ -233,7 +236,7 @@ class DashboardHttpIT {
 
     @Test
     void tc024EstudianteRecibe403EnTodosLosEndpoints() throws Exception {
-        String estudiante = jwt.generateToken(
+        String estudiante = TokenTestSupport.token(jwt, sesiones, 
             usuarios
                 .findByCorreo("dash01.estudiante1@universidad.test")
                 .orElseThrow()
@@ -581,7 +584,7 @@ class DashboardHttpIT {
     private java.time.Clock clock;
 
     private String token(String codigo) {
-        return jwt.generateToken(
+        return TokenTestSupport.token(jwt, sesiones, 
             usuarios.findByCorreo(codigo + "@universidad.test").orElseThrow()
         );
     }

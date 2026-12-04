@@ -35,7 +35,8 @@ class CorsConfigTest {
                 )
                 .withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class))
                 .withUserConfiguration(SecurityTestConfiguration.class)
-                .withBean(UsuarioRepository.class, () -> mock(UsuarioRepository.class));
+                .withBean(UsuarioRepository.class, () -> mock(UsuarioRepository.class))
+                .withBean(edu.universidad.servicios.auth.sesion.SesionService.class, () -> mock(edu.universidad.servicios.auth.sesion.SesionService.class));
     }
 
     @Test
@@ -77,6 +78,7 @@ class CorsConfigTest {
                 .withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class))
                 .withUserConfiguration(SecurityTestConfiguration.class)
                 .withBean(UsuarioRepository.class, () -> mock(UsuarioRepository.class))
+                .withBean(edu.universidad.servicios.auth.sesion.SesionService.class, () -> mock(edu.universidad.servicios.auth.sesion.SesionService.class))
                 .run(ctx -> {
                     assertThat(ctx).hasNotFailed();
 

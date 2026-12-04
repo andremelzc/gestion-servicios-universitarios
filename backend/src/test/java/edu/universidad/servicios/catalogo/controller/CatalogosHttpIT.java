@@ -1,5 +1,6 @@
 package edu.universidad.servicios.catalogo.controller;
 
+import edu.universidad.servicios.config.TokenTestSupport;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -65,6 +66,8 @@ class CatalogosHttpIT {
 
     @Autowired
     JwtService jwt;
+    @Autowired
+    private edu.universidad.servicios.auth.sesion.SesionService sesiones;
 
     @Autowired
     UsuarioRepository usuarios;
@@ -98,7 +101,7 @@ class CatalogosHttpIT {
     }
 
     String token(String rol) {
-        return jwt.generateToken(
+        return TokenTestSupport.token(jwt, sesiones, 
             usuarios.findByCorreo(rol + "@catalogos.test").orElseThrow()
         );
     }

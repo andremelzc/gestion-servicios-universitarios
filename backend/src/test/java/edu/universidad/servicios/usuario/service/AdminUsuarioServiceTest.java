@@ -26,6 +26,7 @@ class AdminUsuarioServiceTest {
     @Mock RolRepository roles;
     @Mock AreaRepository areas;
     @Mock PasswordEncoder encoder;
+    @Mock edu.universidad.servicios.auth.sesion.SesionService sesiones;
     @InjectMocks AdminUsuarioService servicio;
     Rol admin, tecnico;
     Usuario u;

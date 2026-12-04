@@ -22,6 +22,11 @@ app:
     jwt:
         secret: ${JWT_SECRET}
         expiration-minutes: 480
+    # ADR-016: sesión única por cuenta
+    sesion:
+        inactividad-minutos: ${SESION_INACTIVIDAD_MINUTOS:30}
+        tope-minutos: ${SESION_TOPE_MINUTOS:480}
+        actualizacion-minima-segundos: 60
     cors:
         allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
     security:

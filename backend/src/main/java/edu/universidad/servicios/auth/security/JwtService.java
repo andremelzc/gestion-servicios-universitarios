@@ -42,12 +42,21 @@ public class JwtService {
         return claimsResolver.apply(claims);
     }
 
+    public String extractJti(String token) {
+        return extractClaim(token, Claims::getId);
+    }
+
     public String generateToken(Usuario usuario) {
+        return generateToken(usuario, UUID.randomUUID().toString());
+    }
+
+    /** Genera el token cuyo {@code jti} es el identificador de la sesión (ADR-016). */
+    public String generateToken(Usuario usuario, String jti) {
         return Jwts.builder()
                 .subject(usuario.getCorreo())
                 .claim("rol", usuario.getRol().getNombre())
                 .claim("idArea", usuario.getArea() != null ? usuario.getArea().getId() : null)
-                .id(UUID.randomUUID().toString())
+                .id(jti)
                 .issuedAt(new Date(System.currentTimeMillis()))
                 .expiration(new Date(System.currentTimeMillis() + jwtExpirationMinutes * 60 * 1000))
                 .signWith(secretKey, Jwts.SIG.HS256)

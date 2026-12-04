@@ -246,6 +246,18 @@ class OpenApiHttpTest {
 
             .withBean(UsuarioRepository.class, () ->
                 mock(UsuarioRepository.class)
+            )
+            .withBean(
+                edu.universidad.servicios.auth.sesion.SesionService.class,
+                () -> {
+                    var sesiones = mock(
+                        edu.universidad.servicios.auth.sesion.SesionService.class
+                    );
+                    when(sesiones.validar(org.mockito.ArgumentMatchers.anyString())).thenReturn(
+                        edu.universidad.servicios.auth.sesion.EstadoSesion.VALIDA
+                    );
+                    return sesiones;
+                }
             );
     }
 
