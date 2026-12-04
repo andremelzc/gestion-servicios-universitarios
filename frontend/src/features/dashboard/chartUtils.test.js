@@ -41,7 +41,8 @@ describe('chartUtils', () => {
   it('[US-13 CA-5] coloresCategorias asigna colores distintos a las primeras categorías', () => {
     const colores = coloresCategorias(6);
     expect(new Set(colores).size).toBe(6);
-    colores.forEach((c) => expect(c).toMatch(/^#[0-9A-F]{6}$/i));
+    // AUD-20: cada color es un token con su respaldo, no un hex suelto.
+    colores.forEach((c) => expect(c).toMatch(/^var\(--color-[a-z-]+, #[0-9a-f]{6}\)$/));
     expect(coloresCategorias(0)).toEqual([]);
   });
 

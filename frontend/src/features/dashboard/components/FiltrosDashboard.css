@@ -1,66 +1,20 @@
-/* Mobile-first: campos apilados; en sm (≥ 640px) en una fila. */
+/* Filtros del dashboard (#432): el panel (tarjeta) y los chips van apilados; las dos casillas se
+   reparten el ancho en escritorio y se apilan en móvil. */
 .filtros-dashboard {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: var(--space-3, 12px);
+  min-width: 0;
 }
 
-.filtros-dashboard__campo {
+.filtros-dashboard__opciones {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1, 4px);
-  font-size: 0.875rem;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px) var(--space-5, 24px);
 }
 
-.filtros-dashboard__campo input,
-.filtros-dashboard__campo select {
-  min-height: var(--touch-target, 44px);
-  padding: 0 var(--space-3, 12px);
-  background: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border-control, #6b7280);
-  border-radius: var(--radius, 8px);
-  color: var(--color-text, #111827);
-  font: inherit;
-}
-
-.filtros-dashboard__campo input[aria-invalid='true'] {
-  border-color: var(--color-danger, #b91c1c);
-}
-
-.filtros-dashboard__campo input:focus-visible,
-.filtros-dashboard__campo select:focus-visible,
-.filtros-dashboard__pista,
 .filtros-dashboard__error {
   margin: 0;
-  font-size: 0.875rem;
-}
-
-.filtros-dashboard__pista {
-  color: var(--color-text-muted, #4b5563);
-}
-
-.filtros-dashboard__error {
   color: var(--color-danger, #b91c1c);
-}
-
-@media (min-width: 640px) {
-  .filtros-dashboard {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: flex-end;
-  }
-}
-
-/* Los filtros van en una tarjeta, igual que la barra de las tablas. */
-.filtros-dashboard {
-  padding: var(--space-4, 16px);
-  background: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border, #d1d5db);
-  border-radius: var(--radius, 8px);
-  box-shadow: var(--shadow-card);
-}
-
-/* La pista del rango es ayuda, no contenido principal: más pequeña y tenue. */
-.filtros-dashboard__pista {
-  font-size: 0.8125rem;
+  font-size: var(--font-size-small, 0.875rem);
+  font-weight: 500;
 }

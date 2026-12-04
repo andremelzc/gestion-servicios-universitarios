@@ -10,6 +10,10 @@ export const kpisEjemplo = {
   porcentajeResueltas: 70.5,
   mttrHoras: 24.5,
   vencidas: 7,
+  resueltasEnPeriodo: 88,
+  cumplimientoSla: 82.5,
+  anterior: null,
+  variacion: null,
 };
 
 export const porCategoriaEjemplo = [
@@ -40,7 +44,14 @@ export const porResponsableEjemplo = [
   { nombre: 'Lucía Vega', valor: 11 },
 ];
 
-// Los filtros (`desde`, `hasta`, `idArea`) no cambian las cifras: las pruebas que necesiten
+// Serie de `GET /dashboard/tendencia` (`[{ inicio: 'yyyy-MM-dd', valor }]`), por día.
+export const tendenciaEjemplo = [
+  { inicio: '2026-10-01', valor: 4 },
+  { inicio: '2026-10-02', valor: 7 },
+  { inicio: '2026-10-03', valor: 5 },
+];
+
+// Los filtros (`desde`, `hasta`, `idArea`, `idCategoria`…) no cambian las cifras: las pruebas que necesiten
 // verificarlos capturan la URL con `server.use` en lugar de simular el filtrado.
 export const handlersDashboard = [
   http.get('*/api/v1/dashboard/kpis', () => HttpResponse.json(kpisEjemplo)),
@@ -50,5 +61,6 @@ export const handlersDashboard = [
   http.get('*/api/v1/dashboard/por-categoria', () => HttpResponse.json(porCategoriaEjemplo)),
   http.get('*/api/v1/dashboard/por-prioridad', () => HttpResponse.json(porPrioridadEjemplo)),
   http.get('*/api/v1/dashboard/por-estado', () => HttpResponse.json(porEstadoEjemplo)),
+  http.get('*/api/v1/dashboard/tendencia', () => HttpResponse.json(tendenciaEjemplo)),
   http.get('*/api/v1/dashboard/por-responsable', () => HttpResponse.json(porResponsableEjemplo)),
 ];

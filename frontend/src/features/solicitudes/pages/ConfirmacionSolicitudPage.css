@@ -55,7 +55,7 @@
   padding: 0 16px;
   border-radius: var(--cf-radius);
   background: var(--cf-primary);
-  color: #fff;
+  color: var(--color-surface, #ffffff);
   font-weight: 600;
   text-decoration: none;
 }

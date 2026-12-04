@@ -1,121 +1,134 @@
-import Button from '../../../components/ui/Button.jsx';
-import { useId, useRef, useState } from 'react';
-import Select from '../../../components/ui/Select.jsx';
+import FiltroSelect from '../../../components/ui/FiltroSelect.jsx';
+import FiltrosActivos from '../../../components/ui/FiltrosActivos.jsx';
+import PanelFiltros from '../../../components/ui/PanelFiltros.jsx';
+import RangoFechas from '../../../components/ui/RangoFechas.jsx';
+import { CODIGOS_ESTADO, etiquetaEstado } from '../../../components/ui/catalogos.js';
+import { describirPeriodo } from '../../../components/ui/rangoFechas.js';
 import './FiltrosDashboard.css';
 
-const RANGO_INVALIDO = 'La fecha inicial no puede ser posterior a la fecha final.';
-const PISTA =
-  'Sin fechas se muestran los últimos 30 días. Si indicas solo Hasta, se muestran los 30 días que terminan ese día. Si indicas solo Desde, se muestra hasta hoy.';
-
-// Fecha local `yyyy-mm-dd` (toISOString daría la UTC y podría adelantarse un día de noche).
-function hoyLocal() {
-  const ahora = new Date();
-  const mes = String(ahora.getMonth() + 1).padStart(2, '0');
-  const dia = String(ahora.getDate()).padStart(2, '0');
-  return `${ahora.getFullYear()}-${mes}-${dia}`;
-}
+const ESTADOS = CODIGOS_ESTADO.map((codigo) => ({ id: codigo, nombre: etiquetaEstado(codigo) }));
+const nombreDe = (lista, id) => lista.find((item) => String(item.id) === String(id))?.nombre ?? id;
 
 /**
- * Filtros de fecha del dashboard (presentacional). Se aplican con el botón para no disparar
- * cinco peticiones por cada tecla. Las fechas ISO `yyyy-mm-dd` se comparan como texto.
- * `onAplicar({ desde, hasta })` con cadenas vacías cuando falta una fecha; así las resuelve el
- * backend (DashboardService): sin ninguna, los últimos 30 días; solo `hasta`, los 30 días que
- * terminan ese día (`desde = hasta - 29`); solo `desde`, hasta hoy.
+ * Filtros del dashboard (#432, reemplaza al formulario con botón "Aplicar"): periodo con atajos
+ * (`RangoFechas`, por defecto "Último mes"), área (solo ADMIN, RN-16), categoría, prioridad,
+ * estado, responsable, "Solo vencidas" y "Comparar con el periodo anterior". Cada cambio se aplica
+ * al instante; los filtros activos aparecen como chips que se quitan uno a uno, con "Limpiar".
  *
- * Filtro Área (RN-16): solo aparece si el padre pasa `areas` no vacío (`{ id, nombre }`), cosa que
- * hace únicamente para ADMIN y con la lista ya cargada (sin control muerto). `errorAreas` es el aviso si no pudo cargarse.
+ * Presentacional: `filtros` es lo que devuelve `useFiltrosDashboard`; `catalogos`, de
+ * `useCatalogosBandeja`; `areas`, la lista para ADMIN (vacía u omitida para el resto) y `errorAreas`,
+ * el aviso si no pudo cargarse.
  */
-export default function FiltrosDashboard({ onAplicar, areas, errorAreas }) {
-  const id = useId();
-  const desdeRef = useRef(null);
-  const [desde, setDesde] = useState('');
-  const [hasta, setHasta] = useState('');
-  const [idArea, setIdArea] = useState('');
-  const [error, setError] = useState(null);
-  const pistaId = `${id}-pista`;
-  const errorId = `${id}-error`;
-  const errorAreasId = `${id}-error-areas`;
-  const descripcion = error ? `${pistaId} ${errorId}` : pistaId;
-  const hoy = hoyLocal();
+export default function FiltrosDashboard({ filtros, catalogos, areas, errorAreas }) {
+  const { cambiar, periodo } = filtros;
+  const tecnicos = catalogos.tecnicos.map((t) => ({
+    id: t.id,
+    nombre: `${t.nombre} ${t.apellido}`,
+  }));
 
-  function enviar(evento) {
-    evento.preventDefault();
-    if (desde && hasta && desde > hasta) {
-      setError(RANGO_INVALIDO);
-      desdeRef.current?.focus();
-      return;
-    }
-    setError(null);
-    // `idArea` solo viaja si el selector existe (ADMIN, RN-16); el resto de roles nunca lo envía.
-    onAplicar(
-      areas?.length > 0
-        ? { desde, hasta, idArea: idArea === '' ? '' : Number(idArea) }
-        : { desde, hasta },
-    );
-  }
+  const activos = [
+    !filtros.esPeriodoPorDefecto && {
+      id: 'periodo',
+      etiqueta: `Periodo: ${describirPeriodo(periodo)}`,
+      onQuitar: () => cambiar({ periodo: '', desde: '', hasta: '' }),
+    },
+    filtros.idArea && {
+      id: 'area',
+      etiqueta: `Área: ${nombreDe(areas ?? [], filtros.idArea)}`,
+      onQuitar: () => cambiar({ idArea: '' }),
+    },
+    filtros.idCategoria && {
+      id: 'categoria',
+      etiqueta: `Categoría: ${nombreDe(catalogos.categorias, filtros.idCategoria)}`,
+      onQuitar: () => cambiar({ idCategoria: '' }),
+    },
+    filtros.idPrioridad && {
+      id: 'prioridad',
+      etiqueta: `Prioridad: ${nombreDe(catalogos.prioridades, filtros.idPrioridad)}`,
+      onQuitar: () => cambiar({ idPrioridad: '' }),
+    },
+    filtros.estado && {
+      id: 'estado',
+      etiqueta: `Estado: ${etiquetaEstado(filtros.estado)}`,
+      onQuitar: () => cambiar({ estado: '' }),
+    },
+    filtros.idTecnico && {
+      id: 'tecnico',
+      etiqueta: `Responsable: ${nombreDe(tecnicos, filtros.idTecnico)}`,
+      onQuitar: () => cambiar({ idTecnico: '' }),
+    },
+    filtros.soloVencidas && {
+      id: 'vencidas',
+      etiqueta: 'Solo vencidas',
+      onQuitar: () => cambiar({ soloVencidas: '' }),
+    },
+  ].filter(Boolean);
 
   return (
-    <form
-      className="filtros-dashboard"
-      role="search"
-      aria-label="Filtros del dashboard"
-      onSubmit={enviar}
-      noValidate
-    >
-      <div className="filtros-dashboard__campo">
-        <label htmlFor={`${id}-desde`}>Desde</label>
-        <input
-          ref={desdeRef}
-          id={`${id}-desde`}
-          type="date"
-          value={desde}
-          max={hoy}
-          onChange={(e) => setDesde(e.target.value)}
-          aria-invalid={error ? 'true' : undefined}
-          aria-describedby={descripcion}
-        />
-      </div>
-      <div className="filtros-dashboard__campo">
-        <label htmlFor={`${id}-hasta`}>Hasta</label>
-        <input
-          id={`${id}-hasta`}
-          type="date"
-          value={hasta}
-          max={hoy}
-          onChange={(e) => setHasta(e.target.value)}
-          aria-invalid={error ? 'true' : undefined}
-          aria-describedby={descripcion}
-        />
-      </div>
-      {areas?.length > 0 ? (
-        <div className="filtros-dashboard__campo">
-          <label htmlFor={`${id}-area`}>Área</label>
-          <Select id={`${id}-area`} value={idArea} onChange={(e) => setIdArea(e.target.value)}>
-            <option value="">Todas las áreas</option>
-            {areas.map((area) => (
-              <option key={area.id} value={area.id}>
-                {area.nombre}
-              </option>
-            ))}
-          </Select>
+    <div className="filtros-dashboard" role="search" aria-label="Filtros del dashboard">
+      <PanelFiltros activos={activos.length}>
+        <RangoFechas valor={periodo} onChange={filtros.cambiarPeriodo} />
+        <div className="panel-filtros__campos">
+          {areas?.length > 0 && (
+            <FiltroSelect
+              etiqueta="Área"
+              valor={filtros.idArea}
+              onChange={(idArea) => cambiar({ idArea })}
+              opciones={areas}
+              todas="Todas las áreas"
+            />
+          )}
+          <FiltroSelect
+            etiqueta="Categoría"
+            valor={filtros.idCategoria}
+            onChange={(idCategoria) => cambiar({ idCategoria })}
+            opciones={catalogos.categorias}
+          />
+          <FiltroSelect
+            etiqueta="Prioridad"
+            valor={filtros.idPrioridad}
+            onChange={(idPrioridad) => cambiar({ idPrioridad })}
+            opciones={catalogos.prioridades}
+          />
+          <FiltroSelect
+            etiqueta="Estado"
+            valor={filtros.estado}
+            onChange={(estado) => cambiar({ estado })}
+            opciones={ESTADOS}
+            ocultarSinOpciones={false}
+          />
+          <FiltroSelect
+            etiqueta="Responsable"
+            valor={filtros.idTecnico}
+            onChange={(idTecnico) => cambiar({ idTecnico })}
+            opciones={tecnicos}
+          />
         </div>
-      ) : null}
-      <Button type="submit" icono="search">
-        Aplicar
-      </Button>
-      <p id={pistaId} className="filtros-dashboard__pista">
-        {PISTA}
-      </p>
-      {errorAreas ? (
-        <p id={errorAreasId} role="alert" className="filtros-dashboard__error">
-          {errorAreas}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={errorId} role="alert" className="filtros-dashboard__error">
-          {error}
-        </p>
-      ) : null}
-    </form>
+        <div className="filtros-dashboard__opciones">
+          <label className="panel-filtros__campo panel-filtros__campo--check">
+            <input
+              type="checkbox"
+              checked={filtros.soloVencidas}
+              onChange={(e) => cambiar({ soloVencidas: e.target.checked })}
+            />
+            Solo vencidas
+          </label>
+          <label className="panel-filtros__campo panel-filtros__campo--check">
+            <input
+              type="checkbox"
+              checked={filtros.comparar}
+              onChange={(e) => cambiar({ comparar: e.target.checked })}
+            />
+            Comparar con el periodo anterior
+          </label>
+        </div>
+        {errorAreas ? (
+          <p role="alert" className="filtros-dashboard__error">
+            {errorAreas}
+          </p>
+        ) : null}
+      </PanelFiltros>
+      <FiltrosActivos filtros={activos} onLimpiar={filtros.limpiar} />
+    </div>
   );
 }

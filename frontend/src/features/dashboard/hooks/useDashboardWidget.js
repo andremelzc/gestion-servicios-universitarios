@@ -5,20 +5,22 @@ import { useEffect, useState } from 'react';
  * (`cargando` | `ok` | `error`) y su propio reintento, de modo que uno que falle no tumba al resto.
  *
  * - `cargar(filtros, { signal })`: función estable (p. ej. `dashboardApi.kpis`) que devuelve una promesa.
- * - `filtros`: `{ desde, hasta, idArea }`; se comparan por valor, no por referencia.
+ * - `filtros`: objeto con los filtros del dashboard (`desde`, `hasta`, `idArea`, `idCategoria`…); se
+ *   comparan por valor (JSON), no por referencia.
  *
  * El estado se escribe solo en los callbacks de la promesa (nunca síncrono dentro del efecto,
  * regla `react-hooks/set-state-in-effect`): el resultado guarda la clave de la petición que lo
  * originó y "cargando" se deriva de que esa clave no coincida con la actual.
  */
-export function useDashboardWidget(cargar, { desde, hasta, idArea } = {}) {
+export function useDashboardWidget(cargar, filtros = {}) {
   const [intento, setIntento] = useState(0);
   const [resultado, setResultado] = useState(null);
-  const clave = JSON.stringify([desde ?? null, hasta ?? null, idArea ?? null, intento]);
+  const filtrosClave = JSON.stringify(filtros ?? {});
+  const clave = JSON.stringify([filtrosClave, intento]);
 
   useEffect(() => {
     const controlador = new AbortController();
-    cargar({ desde, hasta, idArea }, { signal: controlador.signal }).then(
+    cargar(JSON.parse(filtrosClave), { signal: controlador.signal }).then(
       (datos) => {
         if (!controlador.signal.aborted) setResultado({ clave, datos, error: null });
       },
@@ -28,7 +30,7 @@ export function useDashboardWidget(cargar, { desde, hasta, idArea } = {}) {
       },
     );
     return () => controlador.abort();
-  }, [cargar, clave, desde, hasta, idArea]);
+  }, [cargar, clave, filtrosClave]);
 
   const vigente = resultado?.clave === clave;
   return {

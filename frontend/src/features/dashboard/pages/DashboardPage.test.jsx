@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { useEffect } from 'react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { server } from '../../../test/server.js';
 import { AuthProvider, STORAGE_KEY } from '../../auth/AuthContext.jsx';
@@ -13,16 +15,33 @@ afterEach(() => {
   localStorage.clear();
 });
 
-// Monta la página con una sesión del rol indicado (el guardia de rol lee `useAuth`).
-function renderizar(rol = 'TECNICO') {
+let ubicacion;
+function Sonda() {
+  const actual = useLocation();
+  // Fuera del render: aquí sí se puede escribir la variable del módulo.
+  useEffect(() => {
+    ubicacion = actual;
+  });
+  return null;
+}
+
+// Monta la página con una sesión del rol indicado (el guardia de rol lee `useAuth`). Los filtros
+// viven en la URL, así que `url` permite entrar con ellos ya puestos (F5 o enlace compartido).
+function renderizar(rol = 'TECNICO', url = '/dashboard') {
   localStorage.setItem(
     STORAGE_KEY,
     JSON.stringify({ token: 'token-de-prueba', usuario: { id: 1, nombre: 'Ana', rol } }),
   );
   return render(
-    <AuthProvider>
-      <DashboardPage />
-    </AuthProvider>,
+    <MemoryRouter initialEntries={[url]}>
+      <Sonda />
+      <AuthProvider>
+        <Routes>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/bandeja" element={<p>Bandeja de solicitudes</p>} />
+        </Routes>
+      </AuthProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -57,13 +76,13 @@ function registrarPeticiones() {
 }
 
 describe('DashboardPage', () => {
-  it('[US-12 UAT-10] muestra el h1, los filtros de fecha y los cinco widgets', async () => {
+  it('[US-12 UAT-10] muestra el h1, el periodo "Último mes" y los widgets', async () => {
     renderizar();
     await esperarCarga();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Desde')).toBeInTheDocument();
-    expect(screen.getByLabelText('Hasta')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Último mes' })).toBeChecked();
+    expect(screen.queryByRole('button', { name: 'Aplicar' })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Indicadores clave' })).toBeInTheDocument();
     for (const titulo of TITULOS_GRAFICOS) {
       expect(screen.getByRole('heading', { level: 2, name: titulo })).toBeInTheDocument();
@@ -73,8 +92,14 @@ describe('DashboardPage', () => {
   it('[US-12 CA-11] mientras carga, cada widget muestra su propio aviso de carga', async () => {
     renderizar();
 
-    expect(screen.getAllByRole('status').map((a) => a.textContent)).toEqual([
+    expect(
+      screen
+        .getAllByRole('status')
+        .map((a) => a.textContent)
+        .filter((texto) => texto.startsWith('Cargando')),
+    ).toEqual([
       'Cargando Indicadores clave…',
+      'Cargando Tendencia de solicitudes…',
       'Cargando Solicitudes por categoría…',
       'Cargando Solicitudes por prioridad…',
       'Cargando Solicitudes por responsable…',
@@ -192,7 +217,7 @@ describe('DashboardPage', () => {
     );
   });
 
-  it('[US-12 UAT-10] sin filtros pide los cinco endpoints sin parámetros', async () => {
+  it('[US-12 UAT-10] sin filtros pide los siete endpoints con el último mes (hoy en Lima)', async () => {
     const urls = registrarPeticiones();
     renderizar();
     await esperarCarga();
@@ -203,73 +228,176 @@ describe('DashboardPage', () => {
       'por-estado',
       'por-prioridad',
       'por-responsable',
+      'tendencia',
       'vencidas',
     ]);
-    expect(urls.every((u) => u.search === '' || u.search === '?page=0')).toBe(true);
+    for (const url of urls) {
+      expect(url.searchParams.get('desde')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(url.searchParams.get('hasta')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(url.searchParams.has('comparar')).toBe(false);
+    }
+    const kpis = urls.find((u) => u.pathname.endsWith('/kpis'));
+    expect(kpis.searchParams.get('desde') < kpis.searchParams.get('hasta')).toBe(true);
   });
 
-  it('[US-12 UAT-10] al aplicar un rango, los cinco widgets se recargan con desde y hasta', async () => {
+  it('[#432] cambiar el periodo recarga los widgets sin botón y lo escribe en la URL', async () => {
     renderizar();
     await esperarCarga();
     const urls = registrarPeticiones();
 
-    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-10-01' } });
-    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-10-03' } });
-    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Última semana' }));
     await esperarCarga();
 
-    expect(urls).toHaveLength(6);
+    expect(urls).toHaveLength(7);
+    expect(ubicacion.search).toBe('?periodo=semana');
+    expect(screen.getByRole('radio', { name: 'Última semana' })).toBeChecked();
+  });
+
+  it('[#432] entra con los filtros de la URL (F5) y los muestra como chips', async () => {
+    const urls = registrarPeticiones();
+    renderizar(
+      'TECNICO',
+      '/dashboard?periodo=personalizado&desde=2026-10-01&hasta=2026-10-03&idCategoria=2&soloVencidas=1',
+    );
+    await esperarCarga();
+
+    expect(urls).toHaveLength(7);
     for (const url of urls) {
       expect(url.searchParams.get('desde')).toBe('2026-10-01');
       expect(url.searchParams.get('hasta')).toBe('2026-10-03');
+      expect(url.searchParams.get('idCategoria')).toBe('2');
+      expect(url.searchParams.get('soloVencidas')).toBe('true');
     }
+    expect(screen.getByText(/^Mostrando:/)).toHaveTextContent('Mostrando: 1 al 3 de octubre');
+    expect(screen.getByRole('button', { name: 'Quitar filtro Solo vencidas' })).toBeVisible();
   });
 
-  it('[US-12 UAT-10] con un rango inválido no se vuelve a pedir nada', async () => {
-    renderizar();
+  it('[#432] quitar un chip recarga sin ese filtro y "Limpiar" vuelve al último mes', async () => {
+    renderizar('TECNICO', '/dashboard?periodo=semana&idPrioridad=3&estado=RESUELTA');
+    await esperarCarga();
+    const urls = registrarPeticiones();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar filtro Estado: Resuelta' }));
+    await esperarCarga();
+    expect(urls.some((u) => u.searchParams.has('estado'))).toBe(false);
+    expect(urls.every((u) => u.searchParams.get('idPrioridad') === '3')).toBe(true);
+    expect(ubicacion.search).toBe('?periodo=semana&idPrioridad=3');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Limpiar todos los filtros' }));
+    await esperarCarga();
+    expect(ubicacion.search).toBe('');
+    expect(screen.getByRole('radio', { name: 'Último mes' })).toBeChecked();
+  });
+
+  it('[#432] con un rango inválido no se vuelve a pedir nada y se anuncia el error', async () => {
+    renderizar('TECNICO', '/dashboard?periodo=personalizado&desde=2026-10-01&hasta=2026-10-03');
     await esperarCarga();
     const urls = registrarPeticiones();
 
     fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-10-05' } });
-    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-10-01' } });
-    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
 
+    expect(await screen.findByRole('alert')).toHaveTextContent('no puede ser posterior');
     expect(urls).toEqual([]);
+    expect(screen.getByText(/^Mostrando:/)).toHaveTextContent('Mostrando: 1 al 3 de octubre');
   });
 
-  describe('línea "Mostrando"', () => {
-    const rango = (desde, hasta) => {
-      fireEvent.change(screen.getByLabelText('Desde'), { target: { value: desde } });
-      fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: hasta } });
-      return userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
-    };
+  it('[#432] "Comparar con el periodo anterior" pide comparar=true solo a los KPIs y muestra variaciones', async () => {
+    server.use(
+      http.get('*/api/v1/dashboard/kpis', ({ request }) =>
+        HttpResponse.json({
+          registradas: 150,
+          pendientes: 45,
+          atendidas: 98,
+          porcentajeResueltas: 70.5,
+          mttrHoras: 24.5,
+          vencidas: 7,
+          resueltasEnPeriodo: 88,
+          cumplimientoSla: 82.5,
+          ...(new URL(request.url).searchParams.get('comparar') === 'true'
+            ? {
+                anterior: {
+                  desde: '2026-09-09',
+                  hasta: '2026-10-08',
+                  registradas: 120,
+                  pendientes: 50,
+                  atendidas: 80,
+                  porcentajeResueltas: 60,
+                  mttrHoras: 30,
+                  vencidas: 10,
+                  resueltasEnPeriodo: 70,
+                  cumplimientoSla: 70,
+                },
+                variacion: { registradas: 25, pendientes: -10, vencidas: -30 },
+              }
+            : {}),
+        }),
+      ),
+    );
+    renderizar();
+    await esperarCarga();
+    const urls = registrarPeticiones();
 
-    it('[US-12 UAT-10] al inicio indica los últimos 30 días', async () => {
-      renderizar();
-      await esperarCarga();
+    await userEvent.click(screen.getByLabelText('Comparar con el periodo anterior'));
+    await esperarCarga();
 
-      expect(screen.getByText('Mostrando: últimos 30 días')).toBeInTheDocument();
-    });
+    expect(urls).toHaveLength(1);
+    expect(urls[0].pathname.endsWith('/kpis')).toBe(true);
+    expect(urls[0].searchParams.get('comparar')).toBe('true');
+    const registradas = screen.getByRole('group', { name: 'Registradas' });
+    expect(within(registradas).getByText('+25 %')).toBeVisible();
+    expect(within(registradas).getByText('Periodo anterior: 120')).toBeVisible();
+    expect(screen.getByText(/Comparando con el periodo anterior: 9 de septiembre/)).toBeVisible();
+    expect(ubicacion.search).toBe('?comparar=1');
+  });
 
-    it('[US-12 UAT-10] refleja el rango aplicado, no el escrito sin aplicar', async () => {
-      renderizar();
-      await esperarCarga();
+  it('[#432] muestra "resueltas en el periodo" y el cumplimiento del SLA', async () => {
+    renderizar();
+    await esperarCarga();
 
-      fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-10-01' } });
-      expect(screen.getByText('Mostrando: últimos 30 días')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Resueltas en el periodo' })).toHaveTextContent('88');
+    expect(screen.getByRole('group', { name: 'Cumplimiento del SLA' })).toHaveTextContent('82.5%');
+  });
 
-      await rango('2026-10-01', '2026-10-03');
-      expect(screen.getByText('Mostrando: del 01/10/2026 al 03/10/2026')).toBeInTheDocument();
-      await esperarCarga();
-    });
+  it('[#432] el selector de granularidad cambia solo la tendencia', async () => {
+    renderizar();
+    await esperarCarga();
+    expect(screen.getByRole('region', { name: 'Tendencia de solicitudes' })).toBeInTheDocument();
+    const urls = registrarPeticiones();
 
-    it('[US-12 UAT-10] con un rango inválido conserva el rango anterior', async () => {
-      renderizar();
-      await esperarCarga();
+    await seleccionar(userEvent, screen.getByLabelText('Agrupar la tendencia'), 'Por semana');
+    await esperarCarga();
 
-      await rango('2026-10-05', '2026-10-01');
+    expect(urls).toHaveLength(1);
+    expect(urls[0].pathname.endsWith('/tendencia')).toBe(true);
+    expect(urls[0].searchParams.get('granularidad')).toBe('semana');
+    expect(ubicacion.search).toBe('?granularidad=semana');
+  });
 
-      expect(screen.getByText('Mostrando: últimos 30 días')).toBeInTheDocument();
+  it('[#432] la tendencia por defecto pide granularidad=dia', async () => {
+    const urls = registrarPeticiones();
+    renderizar();
+    await esperarCarga();
+
+    const tendencia = urls.find((u) => u.pathname.endsWith('/tendencia'));
+    expect(tendencia.searchParams.get('granularidad')).toBe('dia');
+  });
+
+  it('[#432] elegir una fila del gráfico por estado lleva a la bandeja con estado y periodo', async () => {
+    renderizar('SUPERVISOR', '/dashboard?periodo=semana&idCategoria=2');
+    await esperarCarga();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Ver solicitudes en estado En atención' }),
+    );
+
+    expect(await screen.findByText('Bandeja de solicitudes')).toBeInTheDocument();
+    expect(ubicacion.pathname).toBe('/bandeja');
+    const params = new URLSearchParams(ubicacion.search);
+    expect(Object.fromEntries(params)).toEqual({
+      pestana: 'todas',
+      estado: 'EN_ATENCION',
+      periodo: 'semana',
+      idCategoria: '2',
     });
   });
 
@@ -301,46 +429,40 @@ describe('DashboardPage', () => {
 
         expect(screen.queryByLabelText('Área')).not.toBeInTheDocument();
         expect(rutas.some((r) => r.includes('/areas'))).toBe(false);
-        expect(rutas).toHaveLength(6);
+        expect(rutas).toHaveLength(7);
         expect(rutas.some((r) => r.includes('idArea'))).toBe(false);
       },
     );
 
-    it('[DASH-15 CA-4] ADMIN con un área elegida la envía en los cinco widgets', async () => {
+    it('[DASH-15 CA-4] ADMIN con un área elegida la envía en todos los widgets, sin botón Aplicar', async () => {
       const urls = registrarPeticiones();
       renderizar('ADMIN');
       await esperarCarga();
-      await seleccionar(userEvent, await screen.findByLabelText('Área'), 'Infraestructura');
       urls.length = 0;
 
-      await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
-      await esperarCarga();
-
-      expect(urls).toHaveLength(6);
-      expect(urls.every((u) => u.searchParams.get('idArea') === '2')).toBe(true);
-    });
-
-    it('[DASH-15 CA-4] la línea "Mostrando" incluye el área aplicada, no la elegida sin aplicar', async () => {
-      renderizar('ADMIN');
-      await esperarCarga();
-
       await seleccionar(userEvent, await screen.findByLabelText('Área'), 'Infraestructura');
-      expect(screen.getByText('Mostrando: últimos 30 días')).toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
       await esperarCarga();
+
+      expect(urls).toHaveLength(7);
+      expect(urls.every((u) => u.searchParams.get('idArea') === '2')).toBe(true);
+      expect(ubicacion.search).toBe('?idArea=2');
       expect(
-        screen.getByText('Mostrando: últimos 30 días · Área Infraestructura'),
-      ).toBeInTheDocument();
+        screen.getByRole('button', { name: 'Quitar filtro Área: Infraestructura' }),
+      ).toBeVisible();
     });
 
-    it('[DASH-15 CA-4] ADMIN con "Todas las áreas" no envía idArea', async () => {
+    it('[DASH-15 CA-4] ADMIN sin elegir área (o con la URL de otro rol) no envía idArea', async () => {
       const urls = registrarPeticiones();
       renderizar('ADMIN');
       await esperarCarga();
       await esperarOpcion(await screen.findByLabelText('Área'), 'Infraestructura');
 
-      await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+      expect(urls.some((u) => u.searchParams.has('idArea'))).toBe(false);
+    });
+
+    it('[DASH-15 CA-4] un supervisor con ?idArea en la URL no la envía (RN-16)', async () => {
+      const urls = registrarPeticiones();
+      renderizar('SUPERVISOR', '/dashboard?idArea=2');
       await esperarCarga();
 
       expect(urls.some((u) => u.searchParams.has('idArea'))).toBe(false);
@@ -373,7 +495,7 @@ describe('DashboardPage', () => {
           screen.getByText('Tu rol no tiene acceso al dashboard.', { exact: false }),
         ).toBeInTheDocument();
         expect(screen.queryByRole('heading', { name: 'Dashboard' })).not.toBeInTheDocument();
-        expect(screen.queryByLabelText('Desde')).not.toBeInTheDocument();
+        expect(screen.queryByRole('radio', { name: 'Último mes' })).not.toBeInTheDocument();
         // Vacía las promesas pendientes: si algo hubiera pedido datos, ya habría salido.
         await act(async () => {
           await Promise.resolve();
