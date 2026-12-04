@@ -188,6 +188,39 @@ class SesionUnicaIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("GET /auth/me devuelve el perfil y renueva la sesión: 29 min sigue viva, 31 min da 401 sesion-expirada")
+    void meRenuevaLaSesion() throws Exception {
+        Usuario u = s.crearUsuario("TECNICO");
+        String t1 = s.token(u, "dispositivo-A1");
+
+        s.envejecer(u, 29, 0);
+        LocalDateTime envejecido = ultimoMovimiento(u);
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + t1))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(u.getId()))
+                .andExpect(jsonPath("$.correo").value(u.getCorreo()))
+                .andExpect(jsonPath("$.rol").value("TECNICO"))
+                .andExpect(jsonPath("$.nombre").value("Sesion"))
+                .andExpect(jsonPath("$.apellido").value("TECNICO"));
+        assertThat(ultimoMovimiento(u)).isAfter(envejecido.plusMinutes(28));
+
+        // sin la renovación anterior ya habrían pasado 58 min
+        s.envejecer(u, 29, 0);
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + t1)).andExpect(status().isOk());
+
+        s.envejecer(u, 31, 0);
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + t1))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("sesion-expirada"));
+    }
+
+    @Test
+    @DisplayName("GET /auth/me sin token da 401")
+    void meSinTokenEs401() throws Exception {
+        mvc.perform(get("/api/v1/auth/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @DisplayName("Logout: 204 y el token deja de servir al instante; luego otro dispositivo puede entrar")
     void logoutInvalidaElToken() throws Exception {
         Usuario u = s.crearUsuario("ESTUDIANTE");

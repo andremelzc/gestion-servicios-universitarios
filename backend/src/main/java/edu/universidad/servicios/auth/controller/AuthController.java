@@ -110,6 +110,19 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
     }
 
+    /** Perfil del usuario autenticado; sirve también de ping para renovar la sesión (ADR-016). */
+    @GetMapping("/me")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Perfil de la sesión",
+            description = "Devuelve el usuario autenticado. Al pasar por el filtro JWT renueva el último movimiento de la sesión.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Perfil del usuario"),
+            @ApiResponse(responseCode = "401", description = "Sin sesión válida (sesion-expirada, sesion-revocada)")
+    })
+    public AuthResponse.UsuarioSesion me(@AuthenticationPrincipal UsuarioDetails usuarioDetails) {
+        return authService.perfil(usuarioDetails.getUsuario());
+    }
+
     /** Cierra la sesión del token presentado (ADR-016). */
     @PostMapping("/logout")
     @SecurityRequirement(name = "bearerAuth")
