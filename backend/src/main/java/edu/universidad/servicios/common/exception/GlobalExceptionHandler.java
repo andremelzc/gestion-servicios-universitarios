@@ -17,7 +17,9 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Slf4j
@@ -103,6 +105,32 @@ public class GlobalExceptionHandler {
         );
         pd.setTitle("Acceso Denegado");
         pd.setType(URI.create("https://api.servicios.edu/errors/forbidden"));
+        addCommonProperties(pd);
+        return pd;
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ProblemDetail handleNoResourceFound(NoResourceFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
+            HttpStatus.NOT_FOUND,
+            "El recurso solicitado no existe."
+        );
+        pd.setTitle("Recurso no encontrado");
+        pd.setType(URI.create("https://api.servicios.edu/errors/not-found"));
+        addCommonProperties(pd);
+        return pd;
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ProblemDetail handleMethodNotSupported(
+        HttpRequestMethodNotSupportedException ex
+    ) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
+            HttpStatus.METHOD_NOT_ALLOWED,
+            "El método " + ex.getMethod() + " no está permitido en este recurso."
+        );
+        pd.setTitle("Método no permitido");
+        pd.setType(URI.create("https://api.servicios.edu/errors/method-not-allowed"));
         addCommonProperties(pd);
         return pd;
     }
