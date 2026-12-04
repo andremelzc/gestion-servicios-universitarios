@@ -2,7 +2,7 @@
 
 > **Motor:** MySQL 8.0+ · InnoDB · `utf8mb4` / `utf8mb4_unicode_ci`
 > **Persistencia:** Spring Data JPA + Hibernate · migraciones con Flyway
-> **Fuente única del esquema físico:** [`database/migrations/V1__esquema_inicial.sql`](../../database/migrations/V1__esquema_inicial.sql) y [`V2__datos_maestros.sql`](../../database/migrations/V2__datos_maestros.sql).
+> **Fuente única del esquema físico:** [`database/migrations/V1__esquema_inicial.sql`](../../database/migrations/V1__esquema_inicial.sql) y [`V2__datos_maestros.sql`](../../database/migrations/V2__datos_maestros.sql), [`V3__sesiones_usuario.sql`](../../database/migrations/V3__sesiones_usuario.sql) y [`V4__indice_fecha_registro.sql`](../../database/migrations/V4__indice_fecha_registro.sql).
 > Este documento **explica** el modelo (qué es cada tabla y por qué); **no duplica el DDL** para que no se desincronice ([ADR-010](decisiones-arquitectura.md#adr-010--fuente-única-de-verdad-por-tema)).
 
 ---
@@ -28,6 +28,7 @@
 erDiagram
     ROLES ||--o{ USUARIOS : "tiene"
     AREAS ||--o{ USUARIOS : "agrupa (técnicos/supervisores)"
+    USUARIOS ||--o{ SESIONES_USUARIO : "inicia"
     AREAS ||--o{ CATEGORIAS : "es responsable de"
 
     USUARIOS ||--o{ SOLICITUDES : "registra (solicitante)"
@@ -261,6 +262,27 @@ Solo **metadatos**; el binario vive en el almacenamiento de archivos (volumen), 
 | `es_privado_cuadrilla` | BOOLEAN | NO | — | Si es `TRUE`, solo lo ven técnico, supervisor y admin (RN-19). |
 | `fecha_comentario` | TIMESTAMP | NO | — | Fecha. |
 
+### 3.12 `sesiones_usuario` (migración `V3`, [ADR-016](decisiones-arquitectura.md#adr-016--sesión-única-por-cuenta))
+
+Una fila por sesión iniciada (login o registro). El `jti` del JWT identifica la sesión.
+
+| Campo | Tipo | Nulo | Clave | Descripción y reglas |
+|:---|:---|:---:|:---:|:---|
+| `id` | BIGINT AI | NO | PK | Identificador. |
+| `id_usuario` | BIGINT | NO | FK | Dueño de la sesión. |
+| `jti` | VARCHAR(36) | NO | UK | Identificador del JWT. |
+| `id_dispositivo` | VARCHAR(64) | NO | — | UUID del navegador (`idDispositivo` del login). |
+| `navegador` | VARCHAR(100) | NO | — | Texto legible (p. ej. «Chrome en Windows») para el mensaje de `sesion-activa` y el panel del admin. |
+| `ip` | VARCHAR(45) | SÍ | — | IP de origen (informativa). |
+| `fecha_creacion` | TIMESTAMP(3) | NO | — | Inicio de sesión (UTC). |
+| `ultimo_movimiento` | TIMESTAMP(3) | NO | — | Última petición autenticada; se actualiza como mucho una vez por minuto. Base de la inactividad de 30 min. |
+| `revocada_en` | TIMESTAMP(3) | SÍ | — | `NULL` mientras la sesión está viva. |
+| `motivo_revocacion` | VARCHAR(30) | SÍ | — | `reemplazada`, `expirada`, `logout`, `cambio-password`, `desactivacion` o `cierre-forzado`. |
+| `revocada_por` | BIGINT | SÍ | FK | Administrador que forzó el cierre (si aplica). |
+| `sesion_viva` | BIGINT (generada, virtual) | SÍ | UK | `id_usuario` mientras `revocada_en` es `NULL`, `NULL` después. Su índice `UNIQUE` impide dos sesiones vivas del mismo usuario a nivel de BD (MySQL admite varios `NULL`). La entidad JPA **no** la mapea. |
+
+Índice `idx_sesiones_usuario (id_usuario, revocada_en)` para localizar la sesión viva de un usuario. Las filas no se borran: quedan como registro de sesiones cerradas.
+
 ---
 
 ## 4. Datos maestros iniciales (`V2__datos_maestros.sql`)
@@ -292,6 +314,8 @@ Solo **metadatos**; el binario vive en el almacenamiento de archivos (volumen), 
 | `idx_historial_solicitud_fecha (id_solicitud, fecha_cambio)` | Línea de tiempo de una solicitud. |
 | `idx_comentarios_solicitud`, `idx_evidencias_solicitud` | Detalle de solicitud. |
 | `idx_usuarios_rol_area`, `idx_categorias_area` | Listados de técnicos y categorías por área. |
+| `idx_solicitudes_fecha_registro (fecha_registro)` (migración `V4`) | Filtro por periodo del dashboard y de las listas (rango semiabierto en UTC según ADR-015), tendencia por día y orden por fecha de registro. Es simple y no compuesto con `id_categoria` porque el periodo es el único filtro obligatorio y los demás son opcionales. |
+| `uq_sesiones_jti`, `uq_sesiones_viva`, `idx_sesiones_usuario` (migración `V3`) | Validar el token por `jti`, garantizar una sola sesión viva por usuario y buscar la sesión de un usuario. |
 
 
 ---
@@ -341,6 +365,7 @@ GROUP BY u.id, u.nombre, u.apellido;
 | Cambio | Motivo |
 |:---|:---|
 | De 9 a **11 tablas** (+`estados_solicitud`, `secuencias_solicitud`) | Cubrir administración de estados y código correlativo seguro. |
+| **12.ª tabla** `sesiones_usuario` (Fase 3.0, `V3`) | Sesión única por cuenta, cierre de sesión real e inactividad ([ADR-016](decisiones-arquitectura.md#adr-016--sesión-única-por-cuenta)). |
 | `solicitudes.estado`: de `ENUM` a `VARCHAR` con FK al catálogo | Permitir editar la presentación sin cambiar el esquema ([ADR-009](decisiones-arquitectura.md#adr-009--los-estados-son-un-catálogo-de-presentación-no-de-comportamiento)). |
 | `ON DELETE CASCADE` → sin cascada | Coherente con baja lógica e historial inmutable. |
 | `historial.estado_anterior` admite `NULL` | Representar la creación de la solicitud. |

@@ -48,7 +48,7 @@ docs/
 | Documento | Contenido | Fuente única de… |
 |:---|:---|:---|
 | **[Arquitectura técnica](02-diseno/arquitectura-tecnica.md)** | Capas, **máquina de estados y matriz de permisos**, estructura de código, archivos, flujos de secuencia, patrones, errores RFC 7807, ambientes | Arquitectura y workflow |
-| **[Modelo de datos](02-diseno/modelo-datos.md)** | ERD, diccionario de las 11 tablas, índices, consultas del dashboard | Descripción del esquema |
+| **[Modelo de datos](02-diseno/modelo-datos.md)** | ERD, diccionario de las 12 tablas, índices, consultas del dashboard | Descripción del esquema |
 | **[`database/migrations/`](../database/migrations/V1__esquema_inicial.sql)** | `V1` esquema (constraints, triggers) y `V2` datos maestros | **DDL ejecutable** |
 | **[API REST](02-diseno/api-rest.md)** | 57 endpoints, JSON, códigos HTTP, **matriz de autorización**, OpenAPI, GraphQL/gRPC/webhooks y API Gateway | Contratos de API |
 | **[Decisiones de arquitectura (ADR)](02-diseno/decisiones-arquitectura.md)** | 14 ADRs y, al final, el **registro de 24 contradicciones resueltas** | Decisiones técnicas |
