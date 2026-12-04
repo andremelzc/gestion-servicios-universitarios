@@ -1,6 +1,5 @@
 // Cálculo del indicador de SLA (UX §2.3 y §8). Puro: el instante actual llega por parámetro.
 const HORA_MS = 3_600_000;
-const UMBRAL_POR_VENCER_H = 4;
 const ESTADOS_FINALES = ['RESUELTA', 'CERRADA'];
 const CON_DESFASE = /(Z|[+-]\d{2}:?\d{2})$/i;
 
@@ -19,11 +18,12 @@ function textoRestante(horas) {
 
 /**
  * Clasifica el SLA de una solicitud: `{ nivel, texto }` con `nivel` en
- * `vencida | porVencer | aTiempo | atendida | sinSla`. Se confía en `vencida` del API (su reloj es
- * el que cuenta); solo si no llega se decide por la fecha límite. Una solicitud resuelta o cerrada
- * no corre SLA. El tiempo restante se redondea hacia abajo para no sobrestimarlo.
+ * `vencida | porVencer | aTiempo | atendida | sinSla`. Se confía en `vencida` y en `porVencer` del
+ * API (su reloj y su umbral son los que cuentan: el frontend ya no fija las 4 h); solo si `vencida`
+ * no llega se decide por la fecha límite. Una solicitud resuelta o cerrada no corre SLA. El tiempo
+ * restante se redondea hacia abajo para no sobrestimarlo.
  */
-export function estadoSla({ fechaLimiteSla, vencida, estadoCodigo, ahora }) {
+export function estadoSla({ fechaLimiteSla, vencida, porVencer, estadoCodigo, ahora }) {
   if (ESTADOS_FINALES.includes(estadoCodigo)) return { nivel: 'atendida', texto: 'Atendida' };
   if (!fechaLimiteSla) return { nivel: 'sinSla', texto: 'Sin SLA' };
   const restanteMs = aMilisegundos(fechaLimiteSla) - ahora;
@@ -31,7 +31,7 @@ export function estadoSla({ fechaLimiteSla, vencida, estadoCodigo, ahora }) {
   if (estaVencida) return { nivel: 'vencida', texto: 'Vencida' };
   const horas = Math.max(restanteMs, 0) / HORA_MS;
   return {
-    nivel: horas <= UMBRAL_POR_VENCER_H ? 'porVencer' : 'aTiempo',
+    nivel: porVencer === true ? 'porVencer' : 'aTiempo',
     texto: textoRestante(horas),
   };
 }

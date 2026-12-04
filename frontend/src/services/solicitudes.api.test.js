@@ -34,6 +34,28 @@ describe('construirConsulta', () => {
   it('no envía `vencidas` cuando es falso', () => {
     expect(construirConsulta({ vencidas: false })).toBe('');
   });
+
+  it('envía fechas inclusivas, urgencia y orden (#431)', () => {
+    const params = new URLSearchParams(
+      construirConsulta({
+        desde: '2026-11-01',
+        hasta: '2026-11-07',
+        limiteDesde: '2026-11-08',
+        resueltaHasta: '2026-11-09',
+        porVencer: true,
+        sort: 'fechaLimiteSla,asc',
+      }),
+    );
+    expect(Object.fromEntries(params)).toEqual({
+      desde: '2026-11-01',
+      hasta: '2026-11-07',
+      limiteDesde: '2026-11-08',
+      resueltaHasta: '2026-11-09',
+      porVencer: 'true',
+      sort: 'fechaLimiteSla,asc',
+    });
+    expect(construirConsulta({ porVencer: false })).toBe('');
+  });
 });
 
 describe('listarBandeja', () => {
