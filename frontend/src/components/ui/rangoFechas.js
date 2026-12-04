@@ -100,15 +100,29 @@ export function describirPeriodo({ desde, hasta } = {}) {
 }
 
 /**
+ * Nombres de los parámetros de URL de un periodo. Sin `prefijo` son `periodo`, `desde` y `hasta`;
+ * con prefijo (`res`) son `resPeriodo`, `resDesde` y `resHasta`.
+ */
+export function clavesDePeriodo(prefijo = '') {
+  if (!prefijo) return { periodo: 'periodo', desde: 'desde', hasta: 'hasta' };
+  return { periodo: `${prefijo}Periodo`, desde: `${prefijo}Desde`, hasta: `${prefijo}Hasta` };
+}
+
+/**
  * Lee el periodo de la URL. `periodo` es un atajo (se recalcula con el día de hoy) o
  * `personalizado` con `desde`/`hasta`. Sin `periodo` pero con fechas, es personalizado; sin nada,
  * `porDefecto` (p. ej. `rangoDeAtajo('mes')` en el dashboard, o ningún periodo en las listas).
+ * `prefijo` lee otro juego de parámetros (ver `clavesDePeriodo`).
  */
-export function leerPeriodo(params, { porDefecto = SIN_PERIODO, hoy = hoyLima() } = {}) {
-  const periodo = params.get('periodo');
+export function leerPeriodo(
+  params,
+  { porDefecto = SIN_PERIODO, hoy = hoyLima(), prefijo = '' } = {},
+) {
+  const claves = clavesDePeriodo(prefijo);
+  const periodo = params.get(claves.periodo);
   if (ATAJOS.some((a) => a.id === periodo)) return rangoDeAtajo(periodo, hoy);
-  const desde = esFechaIso(params.get('desde')) ? params.get('desde') : '';
-  const hasta = esFechaIso(params.get('hasta')) ? params.get('hasta') : '';
+  const desde = esFechaIso(params.get(claves.desde)) ? params.get(claves.desde) : '';
+  const hasta = esFechaIso(params.get(claves.hasta)) ? params.get(claves.hasta) : '';
   if ((desde || hasta) && !errorDeRango({ desde, hasta })) {
     return { atajo: PERSONALIZADO, desde, hasta };
   }
@@ -116,16 +130,17 @@ export function leerPeriodo(params, { porDefecto = SIN_PERIODO, hoy = hoyLima() 
 }
 
 /** Escribe el periodo en la URL: un atajo solo guarda `periodo`; el personalizado, las fechas. */
-export function escribirPeriodo(params, { atajo, desde, hasta }) {
-  params.delete('periodo');
-  params.delete('desde');
-  params.delete('hasta');
+export function escribirPeriodo(params, { atajo, desde, hasta }, prefijo = '') {
+  const claves = clavesDePeriodo(prefijo);
+  params.delete(claves.periodo);
+  params.delete(claves.desde);
+  params.delete(claves.hasta);
   if (ATAJOS.some((a) => a.id === atajo)) {
-    params.set('periodo', atajo);
+    params.set(claves.periodo, atajo);
   } else if (desde || hasta) {
-    params.set('periodo', PERSONALIZADO);
-    if (desde) params.set('desde', desde);
-    if (hasta) params.set('hasta', hasta);
+    params.set(claves.periodo, PERSONALIZADO);
+    if (desde) params.set(claves.desde, desde);
+    if (hasta) params.set(claves.hasta, hasta);
   }
   return params;
 }

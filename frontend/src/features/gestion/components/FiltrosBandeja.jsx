@@ -1,10 +1,11 @@
+import { useId, useState } from 'react';
 import FiltroSelect from '../../../components/ui/FiltroSelect.jsx';
 import FiltrosActivos from '../../../components/ui/FiltrosActivos.jsx';
 import PanelFiltros from '../../../components/ui/PanelFiltros.jsx';
 import RangoFechas from '../../../components/ui/RangoFechas.jsx';
 import { etiquetaEstado } from '../../../components/ui/catalogos.js';
-import { describirPeriodo } from '../../../components/ui/rangoFechas.js';
-import { URGENCIAS } from '../hooks/useFiltrosBandeja.js';
+import { SIN_PERIODO, describirPeriodo } from '../../../components/ui/rangoFechas.js';
+import { FECHAS_EXTRA, URGENCIAS } from '../hooks/useFiltrosBandeja.js';
 
 const nombreDe = (lista, id) => lista.find((item) => String(item.id) === id)?.nombre ?? id;
 
@@ -32,6 +33,14 @@ export function construirActivos(
       etiqueta: `Periodo: ${describirPeriodo(periodo)}`,
       onQuitar: () => filtros.cambiarPeriodo({ atajo: '', desde: '', hasta: '' }),
     },
+    ...FECHAS_EXTRA.map(
+      (f) =>
+        filtros.fechas?.[f.id]?.atajo && {
+          id: f.id,
+          etiqueta: `${f.chip}: ${describirPeriodo(filtros.fechas[f.id])}`,
+          onQuitar: () => filtros.cambiarFecha(f.id, SIN_PERIODO),
+        },
+    ),
     filtros.urgencia && {
       id: 'urgencia',
       etiqueta: `Urgencia: ${nombreDe(URGENCIAS, filtros.urgencia)}`,
@@ -64,6 +73,50 @@ export function construirActivos(
   ].filter(Boolean);
 }
 
+const ESTADOS_CON_FECHA =
+  'Solo hay fecha de resolución o de cierre en solicitudes resueltas o cerradas.';
+
+/**
+ * Fechas de resolución, cierre y límite de SLA tras un botón plegable "Más fechas", abierto
+ * mientras haya alguna activa (hasta que la persona lo pliegue o abra a mano).
+ */
+function MasFechas({ filtros }) {
+  const id = useId();
+  const [manual, setManual] = useState(null);
+  const fechas = filtros.fechas ?? {};
+  const algunaActiva = FECHAS_EXTRA.some((f) => fechas[f.id]?.atajo);
+  const abierto = manual ?? algunaActiva;
+  const conAyuda = !filtros.estado && ['resuelta', 'cerrada'].some((k) => fechas[k]?.atajo);
+
+  return (
+    <div className="panel-filtros__mas-fechas">
+      <button
+        type="button"
+        className="panel-filtros__mas-boton"
+        aria-expanded={abierto}
+        aria-controls={id}
+        onClick={() => setManual(!abierto)}
+      >
+        Más fechas
+      </button>
+      {conAyuda && <p className="panel-filtros__ayuda">{ESTADOS_CON_FECHA}</p>}
+      {abierto && (
+        <div id={id} className="panel-filtros__fechas-extra">
+          {FECHAS_EXTRA.map((f) => (
+            <RangoFechas
+              key={f.id}
+              etiqueta={f.etiqueta}
+              valor={fechas[f.id] ?? SIN_PERIODO}
+              onChange={(nuevo) => filtros.cambiarFecha(f.id, nuevo)}
+              permitirTodas
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Filtros de las bandejas (#431): periodo (fecha de registro), urgencia ("Por vencer", "Vencidas"),
  * prioridad, categoría y, para el supervisor, técnico; más los chips de los filtros activos con
@@ -90,6 +143,7 @@ export default function FiltrosBandeja({
           onChange={filtros.cambiarPeriodo}
           permitirTodas
         />
+        <MasFechas filtros={filtros} />
         <div className="panel-filtros__campos">
           <FiltroSelect
             etiqueta="Urgencia"

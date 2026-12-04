@@ -90,3 +90,45 @@
     display: none;
   }
 }
+
+/* "Más fechas": rangos de resolución, cierre y SLA plegados para no saturar el panel. */
+.panel-filtros__mas-fechas {
+  display: grid;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+.panel-filtros__mas-boton {
+  justify-self: start;
+  min-height: var(--touch-target, 44px);
+  padding: 0 var(--space-3, 12px);
+  background: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border-control, #6b7280);
+  border-radius: var(--radius, 8px);
+  color: var(--color-text, #111827);
+  font: inherit;
+  cursor: pointer;
+}
+
+.panel-filtros__mas-boton:focus-visible {
+  outline: 3px solid var(--color-focus, #2563eb);
+  outline-offset: 2px;
+}
+
+.panel-filtros__ayuda {
+  margin: 0;
+  color: var(--color-text-muted, #4b5563);
+  font-size: var(--font-size-small, 0.875rem);
+}
+
+.panel-filtros__fechas-extra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4, 16px);
+}
+
+@media (min-width: 1024px) {
+  .panel-filtros__fechas-extra {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
