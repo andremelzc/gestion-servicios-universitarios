@@ -10,6 +10,12 @@ spring:
         username: ${DB_USER:${DB_USERNAME:root}}
         password: ${DB_PASSWORD:root}
         driver-class-name: com.mysql.cj.jdbc.Driver
+    flyway:
+        # Se permite aplicar una migración con versión menor que la última ya aplicada. Pasó con V3
+        # (sesiones) y V4 (índice): staging aplicó V4 antes de que V3 llegara a develop. Las migraciones
+        # siguen validándose por checksum; esto solo evita que un orden de integración distinto al de
+        # numeración impida arrancar la aplicación.
+        out-of-order: true
     jpa:
         hibernate:
             ddl-auto: validate
