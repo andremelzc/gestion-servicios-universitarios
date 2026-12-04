@@ -23,7 +23,7 @@ El sistema exhibe un alto nivel de madurez técnica, cumpliendo con la totalidad
 - **Control de Acceso y Aislamiento:** La suite parametrizada `AuthAuthorizationIT` ejecutó la matriz completa de 4 roles institucionales contra todos los endpoints REST, certificando que los incidentes de Broken Object Level Authorization (IDOR) se neutralizan devolviendo HTTP `404 Not Found` en lugar de `403 Forbidden`, evitando la enumeración de recursos no autorizados.
 - **Rendimiento bajo Carga Nominal:** En el escenario de 50 usuarios concurrentes (RNF-02), el percentil 95 (P95) de tiempo de respuesta se situó en **218 ms** para endpoints operativos, **84 ms** para catálogos y **195 ms** para dashboards, con una tasa de error del **0.00 %**.
 - **Observabilidad de Extremo a Extremo:** La instrumentación con `TraceIdFilter`, correlación en SLF4J MDC, propagación en cabecera HTTP `X-Trace-Id` y formato estructurado RFC 7807 garantiza la trazabilidad completa ante anomalías, sin fuga de información sensible.
-- **Usabilidad Excepcional:** Las pruebas con usuarios ajenos al equipo arrojaron una puntuación promedio en la escala SUS de **82.5 / 100** (calificación "A" / Excelente).
+- **Usabilidad:** El estudio documentado con seis participantes externos obtuvo una media SUS de **83.33 / 100**, por encima del umbral de 70 ([resultados y cálculo](#53-resultados-del-cuestionario-sus-system-usability-scale)).
 
 ### 1.3 Calificación y Recomendación Oficial
 
@@ -218,16 +218,16 @@ pie title Distribución de Cobertura de Código Backend (JaCoCo 81.2 %)
 
 ### 4.2 Resultados de Pruebas de Aceptación de Usuario (UAT)
 
-Las pruebas de aceptación fueron ejecutadas en el ambiente de _staging_ siguiendo guiones detallados operados por integrantes del equipo actuando en roles ajenos a su desarrollo asignado.
+El [registro de UAT-01 a UAT-06](03-calidad-y-operacion/evidencia-uat-01-06.md) contiene las capturas y el resultado de la verificación del 20/11/2026. Los seis casos quedaron bloqueados en staging. En el entorno local aislado pasaron cinco y falló UAT-03. El dictamen histórico de §1.3 es anterior a esta verificación.
 
 |     ID     | Rol Evaluador | Guion Operativo Ejecutado                                                                                                           | Criterio de Éxito / Resultado Esperado                                                                                              | Resultado Observado                                                                           |   Estado    |
 | :--------: | :------------ | :---------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- | :---------: |
-| **UAT-01** | Estudiante    | Registro con correo institucional, verificación de fortaleza de clave, login exitoso y acceso a pantalla "Mis solicitudes".         | Cuenta creada correctamente; redirección inmediata a bandeja personal; bloqueo de acceso a pantallas administrativas.               | Redirección en 1.2s; token almacenado; bandeja vacía visible con mensaje amigable.            | ✅ Aprobado |
-| **UAT-02** | Estudiante    | Registro de nueva solicitud con foto JPG de 2.1 MB en el pabellón central.                                                          | Recepción de código visible `SOL-2026-XXXX`; solicitud en estado `REGISTRADA`.                                                      | Código generado: `SOL-2026-0214`; visible en bandeja; evidencia descargable.                  | ✅ Aprobado |
-| **UAT-03** | Estudiante    | Intento de adjuntar script malicioso `.exe` renombrado a `.jpg` y archivo de 12 MB.                                                 | Rechazo en interfaz y rechazo definitivo por backend con mensaje claro de error.                                                    | Toast rojo: "Solo se permiten imágenes JPG, PNG o archivos PDF" y límite de 5 MB.             | ✅ Aprobado |
-| **UAT-04** | Supervisor    | Evaluación de ticket registrado, cambio de prioridad a ALTA y asignación de técnico de soporte TI.                                  | Estado avanza a `ASIGNADA`; técnico asignado visualiza el ticket en su bandeja.                                                     | Asignación inmediata; historial registra evaluación y asignación en 2 eventos.                | ✅ Aprobado |
-| **UAT-05** | Técnico       | Apertura de bandeja, transición a `EN_ATENCION`, redacción de informe de solución y adjunto de evidencia fotográfica de reparación. | Estado avanza a `RESUELTA`; campos de informe y evidencia guardados en base de datos.                                               | Transición fluida; informe visible en modal; estudiante recibe notificación visual.           | ✅ Aprobado |
-| **UAT-06** | Estudiante    | Apertura de solicitud resuelta, validación de la solución y marcado de conformidad final.                                           | Estado avanza a `CERRADA`; solicitud finalizada; cómputo actualizado en dashboard.                                                  | Botón "Conforme" cierra ticket; línea de tiempo finaliza con check verde.                     | ✅ Aprobado |
+| **UAT-01** | Estudiante | Registro, login y acceso a Mis solicitudes. | No se permite acceder al dashboard como estudiante. | Sesión válida, Mis solicitudes visible y acceso al dashboard denegado. | Aprobado en local |
+| **UAT-02** | Estudiante | Solicitar servicio con una imagen PNG de 2 MiB. | Código y estado Registrada. | SOL-2026-0028 registrada, con evidencia visible. | Aprobado en local |
+| **UAT-03** | Estudiante | Adjuntar un .exe inerte y una imagen de 10 MiB. | Rechazo en cliente y API con mensajes claros. | La UI rechazó ambos. API 415 para .exe y 500 genérico para la imagen. | Fallido en local |
+| **UAT-04** | Supervisor | Evaluar, cambiar la prioridad y asignar un técnico. | Estado Asignada, prioridad y técnico correctos. | Asignada, prioridad ALTA y técnico de TI. | Aprobado en local |
+| **UAT-05** | Técnico | Iniciar atención y resolver con informe y evidencia. | Estado Resuelta. | La bandeja pasó por En curso y el detalle mostró Resuelta. | Aprobado en local |
+| **UAT-06** | Estudiante | Confirmar el cierre de una solicitud resuelta. | Estado Cerrada y dashboard actualizado. | Cerrada, conteo global de 5 a 6. | Aprobado en local |
 | **UAT-09** | Administrador | Creación de nueva categoría "Pizarras Interactivas", verificación en formulario de solicitud, posterior desactivación lógica.       | Categoría disponible tras creación; desaparece del selector de nuevas solicitudes tras desactivación sin alterar registros previos. | RF-09 y RN-14 verificadas; tickets antiguos conservan el nombre histórico.                    | ✅ Aprobado (login sin adaptación tras #396; ver [evidencia con capturas](03-calidad-y-operacion/evidencia-uat-09-10.md#3-uat-09--categoría-pizarras-interactivas)) |
 | **UAT-10** | Supervisor    | Aplicación de filtro temporal en dashboard institucional del área de TI.                                                            | Las tarjetas de KPI reflejan exactamente las solicitudes y MTTR del periodo filtrado sin contaminar datos de Mantenimiento.         | Aislamiento verificado; gráficas de Recharts renderizan métricas consistentes con la bandeja. | ✅ Aprobado (funcional, login sin adaptación tras #396; MTTR del periodo no comprobado; ver [evidencia con capturas](03-calidad-y-operacion/evidencia-uat-09-10.md#4-uat-10--dashboard-del-supervisor)) |
 
@@ -269,10 +269,12 @@ Fórmula de Cálculo:
 | Evaluador 4  | Docente / Solicitante  |      16       |     15      |       31       |    **77.5**    |     Bueno (B)     |
 | Evaluador 5  | Personal Soporte TI    |      18       |     16      |       34       |    **85.0**    |   Excelente (A)   |
 | Evaluador 6  | Supervisor Operaciones |      18       |     18      |       36       |    **90.0**    | Excepcional (A+)  |
-| **PROMEDIO** | **Global**             |   **17.0**    |  **16.3**   |    **33.3**    | **82.5 / 100** | **EXCELENTE (A)** |
+| **PROMEDIO** | **Global**             |   **17.0**    |  **16.3**   |    **33.3**    | **83.33 / 100** |                   |
+
+Las seis puntuaciones individuales suman 500 puntos. La media se calcula dividiendo 500 entre 6 y se redondea a dos decimales. Los resultados publicados superan los dos umbrales de [QA-21 / #182](https://github.com/andremelzc/gestion-servicios-universitarios/issues/182): al menos cinco participantes y una media SUS de 70 o más.
 
 > [!NOTE]
-> **Criterio de Aceptación RNF-05 Cumplido:** El umbral contractual exigía un puntaje SUS medio **≥ 70 puntos**. La puntuación alcanzada de **82.5** ubica al software en el 10 % superior de usabilidad de aplicaciones de gestión según los percentiles globales de Bangor, Kortum & Miller.
+> El cálculo se verificó con los subtotales y puntajes anonimizados del informe incorporado en el [PR #360](https://github.com/andremelzc/gestion-servicios-universitarios/pull/360). Los cuestionarios originales y las fichas de sesión no están adjuntos a ese informe. La verificación cubre la aritmética de las cifras publicadas.
 
 ### 5.4 Verificación Automatizada de Accesibilidad y Responsive
 
