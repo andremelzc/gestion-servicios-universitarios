@@ -245,7 +245,7 @@ class SolicitudControllerTest {
                 now.plusHours(24)
         );
 
-        when(solicitudConsultaService.listarMisSolicitudes(eq(usuario), eq("REGISTRADA"), eq("proyector"), any()))
+        when(solicitudConsultaService.listarMisSolicitudes(eq(usuario), eq("REGISTRADA"), eq("proyector"), any(), any(), any(), any(), any()))
                 .thenReturn(new PageImpl<>(List.of(item), PageRequest.of(0, 20), 1));
 
         mockMvc.perform(get("/api/v1/solicitudes/mis-solicitudes")
@@ -258,7 +258,7 @@ class SolicitudControllerTest {
                 .andExpect(jsonPath("$.content[0].codigo", is("SOL-2026-0150")))
                 .andExpect(jsonPath("$.totalElements", is(1)));
 
-        verify(solicitudConsultaService).listarMisSolicitudes(eq(usuario), eq("REGISTRADA"), eq("proyector"), any());
+        verify(solicitudConsultaService).listarMisSolicitudes(eq(usuario), eq("REGISTRADA"), eq("proyector"), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -363,11 +363,11 @@ class SolicitudControllerTest {
         SolicitudResumenResponse item = new SolicitudResumenResponse(
                 150L, "SOL-2026-0150", "Problema de red", "Redes", "ALTA",
                 "ASIGNADA", "Asignada", "#2563EB", "Carlos Ruiz",
-                LocalDateTime.now(), LocalDateTime.now().plusDays(1), false
+                LocalDateTime.now(), LocalDateTime.now().plusDays(1), false, true
         );
 
         when(solicitudConsultaService.listarBandeja(
-                eq(usuario), any(), any(), any(), any(), any(), any(), any(), any(), any()
+                eq(usuario), any(), any()
         )).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(0, 20), 1));
 
         mockMvc.perform(get("/api/v1/solicitudes")
@@ -376,10 +376,52 @@ class SolicitudControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(1)))
                 .andExpect(jsonPath("$.content[0].codigo", is("SOL-2026-0150")))
-                .andExpect(jsonPath("$.content[0].vencida", is(false)));
+                .andExpect(jsonPath("$.content[0].vencida", is(false)))
+                .andExpect(jsonPath("$.content[0].porVencer", is(true)));
 
         verify(solicitudConsultaService).listarBandeja(
-                eq(usuario), any(), any(), any(), any(), any(), any(), any(), any(), any());
+                eq(usuario), any(), any());
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/solicitudes traduce los filtros de fecha, SLA y porVencer a BandejaFiltros (ADR-015)")
+    void debeMapearFiltrosDeBandeja() throws Exception {
+        when(solicitudConsultaService.listarBandeja(eq(usuario), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+
+        mockMvc.perform(get("/api/v1/solicitudes")
+                        .param("desde", "2026-12-01").param("hasta", "2026-12-04")
+                        .param("resueltaDesde", "2026-12-02").param("resueltaHasta", "2026-12-03")
+                        .param("cerradaDesde", "2026-12-02").param("cerradaHasta", "2026-12-03")
+                        .param("limiteDesde", "2026-12-05").param("limiteHasta", "2026-12-06")
+                        .param("porVencer", "true"))
+                .andExpect(status().isOk());
+
+        org.mockito.ArgumentCaptor<edu.universidad.servicios.solicitud.service.BandejaFiltros> captor =
+                org.mockito.ArgumentCaptor.forClass(edu.universidad.servicios.solicitud.service.BandejaFiltros.class);
+        verify(solicitudConsultaService).listarBandeja(eq(usuario), captor.capture(), any());
+        var f = captor.getValue();
+        org.assertj.core.api.Assertions.assertThat(f.desde()).isEqualTo(java.time.LocalDate.of(2026, 12, 1));
+        org.assertj.core.api.Assertions.assertThat(f.hasta()).isEqualTo(java.time.LocalDate.of(2026, 12, 4));
+        org.assertj.core.api.Assertions.assertThat(f.resueltaDesde()).isEqualTo(java.time.LocalDate.of(2026, 12, 2));
+        org.assertj.core.api.Assertions.assertThat(f.cerradaHasta()).isEqualTo(java.time.LocalDate.of(2026, 12, 3));
+        org.assertj.core.api.Assertions.assertThat(f.limiteHasta()).isEqualTo(java.time.LocalDate.of(2026, 12, 6));
+        org.assertj.core.api.Assertions.assertThat(f.porVencer()).isTrue();
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/solicitudes/mis-solicitudes acepta fechas, categoría y prioridad")
+    void misSolicitudesAceptaFiltrosNuevos() throws Exception {
+        when(solicitudConsultaService.listarMisSolicitudes(eq(usuario), any(), any(),
+                eq(java.time.LocalDate.of(2026, 12, 1)), eq(java.time.LocalDate.of(2026, 12, 4)),
+                eq(3), eq(2), any()))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+
+        mockMvc.perform(get("/api/v1/solicitudes/mis-solicitudes")
+                        .param("desde", "2026-12-01").param("hasta", "2026-12-04")
+                        .param("idCategoria", "3").param("idPrioridad", "2")
+                        .param("sort", "codigo,asc"))
+                .andExpect(status().isOk());
     }
 
     @Test

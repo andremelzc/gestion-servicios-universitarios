@@ -66,6 +66,7 @@ class DashboardHttpIT {
         "por-prioridad",
         "por-estado",
         "por-responsable",
+        "tendencia",
         "vencidas"
     );
     private final HttpClient client = HttpClient.newBuilder()
@@ -313,18 +314,18 @@ class DashboardHttpIT {
     void tc025FechasInclusivasCerosYErroresEnTodosLosEndpoints()
         throws Exception {
         String admin = token("QA06-ADMIN");
-        // Dos registros en ambos extremos del mismo día, y vecinos fuera del intervalo.
+        // Dos registros en ambos extremos del día de Lima (05:00Z a 04:59:59Z), y vecinos fuera.
         jdbc.update(
-            "UPDATE solicitudes SET fecha_registro='2024-01-02 00:00:00', fecha_resolucion=NULL WHERE codigo='DASH-01-0001'"
+            "UPDATE solicitudes SET fecha_registro='2024-01-02 05:00:00', fecha_resolucion=NULL WHERE codigo='DASH-01-0001'"
         );
         jdbc.update(
-            "UPDATE solicitudes SET fecha_registro='2024-01-02 23:59:59', fecha_resolucion=NULL WHERE codigo='DASH-01-0002'"
+            "UPDATE solicitudes SET fecha_registro='2024-01-03 04:59:59', fecha_resolucion=NULL WHERE codigo='DASH-01-0002'"
         );
         jdbc.update(
-            "UPDATE solicitudes SET fecha_registro='2024-01-01 23:59:59' WHERE codigo='DASH-01-0003'"
+            "UPDATE solicitudes SET fecha_registro='2024-01-02 04:59:59' WHERE codigo='DASH-01-0003'"
         );
         jdbc.update(
-            "UPDATE solicitudes SET fecha_registro='2024-01-03 00:00:00' WHERE codigo='DASH-01-0004'"
+            "UPDATE solicitudes SET fecha_registro='2024-01-03 05:00:00' WHERE codigo='DASH-01-0004'"
         );
         String dia = "desde=2024-01-02&hasta=2024-01-02";
         kpis(get(admin, "kpis", dia), 2, 2, 0, 0, null, 2);
@@ -404,13 +405,176 @@ class DashboardHttpIT {
     void tc025RangoOmitidoUsaUltimosTreintaDiasEnTodosLosEndpoints()
         throws Exception {
         String admin = token("QA06-ADMIN");
-        java.time.LocalDate hasta = java.time.LocalDate.now(clock);
+        java.time.LocalDate hasta = edu.universidad.servicios.common.ZonaHoraria.hoy(clock);
         String explicito = "desde=" + hasta.minusDays(29) + "&hasta=" + hasta;
         for (String ruta : RUTAS) {
             assertThat(get(admin, ruta, ""))
                 .as("rango por defecto: %s", ruta)
                 .isEqualTo(get(admin, ruta, explicito));
         }
+    }
+
+    private static final String RANGO_ISO_ANT = "desde=2026-10-09&hasta=2026-10-09";
+
+    @Test
+    void tc026FiltrosNuevosCombinanYRespetanElAlcancePorRol() throws Exception {
+        String admin = token("QA06-ADMIN");
+        String supTi = token("QA06-SUP-TI");
+        String tecnico = token("QA06-TEC");
+        long carlos = idUsuario("QA06-CARLOS");
+        long lucia = idUsuario("QA06-LUCIA");
+        int baja = jdbc.queryForObject("SELECT id FROM prioridades WHERE nivel='BAJA'", Integer.class);
+        int electricidad = jdbc.queryForObject("SELECT id FROM categorias WHERE nombre='Electricidad'", Integer.class);
+
+        kpis(get(admin, "kpis", RANGO + "&estado=ASIGNADA"), 9, 9, 0, 0, null, 9);
+        kpis(get(admin, "kpis", RANGO + "&estado=asignada"), 9, 9, 0, 0, null, 9);
+        assertThat(get(admin, "kpis", RANGO + "&soloVencidas=true").path("registradas").asLong()).isEqualTo(50);
+        assertThat(get(admin, "kpis", RANGO + "&estado=CERRADA&soloVencidas=true").path("registradas").asLong()).isZero();
+        assertThat(get(admin, "kpis", RANGO + "&idTecnico=" + carlos).path("registradas").asLong()).isEqualTo(18);
+        assertThat(get(admin, "kpis", RANGO + "&idPrioridad=" + baja).path("registradas").asLong()).isEqualTo(38);
+        assertThat(get(admin, "kpis", RANGO + "&idCategoria=" + electricidad).path("registradas").asLong()).isEqualTo(38);
+        long esperada = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM solicitudes WHERE codigo LIKE 'DASH-01-%' AND id_categoria=? AND id_prioridad=? AND estado='CERRADA'",
+            Long.class, electricidad, baja);
+        assertThat(get(admin, "kpis", RANGO + "&idCategoria=" + electricidad + "&idPrioridad=" + baja + "&estado=CERRADA")
+            .path("registradas").asLong()).isEqualTo(esperada);
+
+        // Todos los endpoints aplican los filtros: la suma por categoría coincide con KPIs
+        for (String ruta : List.of("por-categoria", "por-prioridad", "por-estado", "por-responsable")) {
+            assertThat(valores(get(admin, ruta, RANGO + "&idTecnico=" + carlos)).stream().mapToLong(Long::longValue).sum())
+                .as(ruta).isEqualTo(18);
+        }
+        assertThat(get(admin, "vencidas", RANGO + "&idTecnico=" + carlos).path("totalElements").asInt()).isEqualTo(
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM solicitudes WHERE codigo LIKE 'DASH-01-%' AND id_tecnico_asignado=? AND estado IN ('REGISTRADA','EN_EVALUACION','ASIGNADA','EN_ATENCION')",
+                Integer.class, carlos));
+        assertThat(get(admin, "tendencia", RANGO + "&estado=ASIGNADA").findValuesAsText("valor").stream()
+            .mapToLong(Long::parseLong).sum()).isEqualTo(9);
+
+        // Supervisor TI: el alcance de área manda; el técnico de otra área no devuelve nada
+        assertThat(get(supTi, "kpis", RANGO + "&idTecnico=" + lucia).path("registradas").asLong()).isZero();
+        assertThat(get(supTi, "kpis", RANGO + "&idTecnico=" + carlos).path("registradas").asLong()).isEqualTo(18);
+
+        // Técnico: ignora idTecnico ajeno y sigue viendo solo lo suyo
+        kpis(get(tecnico, "kpis", RANGO + "&idTecnico=" + carlos), 8, 7, 1, 12.5, 8.0, 7);
+        assertThat(get(tecnico, "kpis", RANGO + "&idTecnico=" + carlos))
+            .isEqualTo(get(tecnico, "kpis", RANGO));
+        assertThat(request(admin, "kpis", RANGO + "&estado=XYZ").statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    void tc026SlaYResueltasEnPeriodoPorFechaDeResolucion() throws Exception {
+        String admin = token("QA06-ADMIN");
+        long resueltas = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM solicitudes WHERE fecha_resolucion >= '2026-07-12 05:00:00' AND fecha_resolucion < '2026-10-10 05:00:00'",
+            Long.class);
+        JsonNode antes = get(admin, "kpis", RANGO);
+        assertThat(antes.path("resueltasEnPeriodo").asLong()).isEqualTo(resueltas);
+        // el dataset deja todos los límites SLA en el pasado remoto: nadie cumplió
+        assertThat(antes.path("cumplimientoSla").asDouble()).isEqualTo(0.0);
+
+        jdbc.update(
+            "UPDATE solicitudes SET fecha_limite_sla = DATE_ADD(fecha_resolucion, INTERVAL 1 HOUR) WHERE codigo IN ('DASH-01-0051','DASH-01-0052','DASH-01-0053','DASH-01-0054')");
+        long aTiempo = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM solicitudes WHERE fecha_resolucion >= '2026-07-12 05:00:00' AND fecha_resolucion < '2026-10-10 05:00:00' AND fecha_resolucion <= fecha_limite_sla",
+            Long.class);
+        assertThat(aTiempo).isEqualTo(4);
+        double esperado = Math.round(aTiempo * 1000.0 / resueltas) / 10.0;
+        assertThat(get(admin, "kpis", RANGO).path("cumplimientoSla").asDouble()).isEqualTo(esperado);
+
+        // sin resueltas en el periodo: cumplimiento nulo
+        JsonNode vacio = get(admin, "kpis", "desde=2020-01-01&hasta=2020-01-01");
+        assertThat(vacio.path("resueltasEnPeriodo").asLong()).isZero();
+        assertThat(vacio.path("cumplimientoSla").isNull()).isTrue();
+        // una resuelta cuenta en el periodo de su resolución aunque se registrara antes
+        jdbc.update("UPDATE solicitudes SET fecha_resolucion='2031-05-05 15:00:00' WHERE codigo='DASH-01-0051'");
+        assertThat(get(admin, "kpis", "desde=2031-05-05&hasta=2031-05-05").path("resueltasEnPeriodo").asLong()).isEqualTo(1);
+        assertThat(get(admin, "kpis", "desde=2031-05-05&hasta=2031-05-05").path("registradas").asLong()).isZero();
+    }
+
+    @Test
+    void tc026CompararAgregaPeriodoAnteriorYVariacion() throws Exception {
+        String admin = token("QA06-ADMIN");
+        JsonNode sin = get(admin, "kpis", RANGO_ISO_ANT);
+        assertThat(sin.path("anterior").isNull()).isTrue();
+        assertThat(sin.path("variacion").isNull()).isTrue();
+
+        JsonNode con = get(admin, "kpis", RANGO_ISO_ANT + "&comparar=true");
+        long hoy = con.path("registradas").asLong();
+        long previo = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM solicitudes WHERE fecha_registro >= '2026-10-08 05:00:00' AND fecha_registro < '2026-10-09 05:00:00'",
+            Long.class);
+        JsonNode anterior = con.path("anterior");
+        assertThat(anterior.path("desde").asText()).isEqualTo("2026-10-08T00:00:00-05:00");
+        assertThat(anterior.path("hasta").asText()).isEqualTo("2026-10-08T23:59:59-05:00");
+        assertThat(anterior.path("registradas").asLong()).isEqualTo(previo);
+        assertThat(previo).isPositive();
+        assertThat(con.path("variacion").path("registradas").asDouble())
+            .isEqualTo(Math.round((hoy - previo) * 1000.0 / previo) / 10.0);
+        assertThat(con.path("desde").asText()).isEqualTo("2026-10-09T00:00:00-05:00");
+        assertThat(con.path("hasta").asText()).isEqualTo("2026-10-09T23:59:59-05:00");
+
+        // anterior sin datos: variaciones nulas
+        JsonNode vacio = get(admin, "kpis", RANGO + "&comparar=true");
+        assertThat(vacio.path("anterior").path("registradas").asLong()).isZero();
+        assertThat(vacio.path("variacion").path("registradas").isNull()).isTrue();
+        assertThat(vacio.path("variacion").path("mttrHoras").isNull()).isTrue();
+        assertThat(vacio.path("anterior").path("cumplimientoSla").isNull()).isTrue();
+    }
+
+    @Test
+    void tc026TendenciaContinuaPorDiaSemanaYMesEnHoraDeLima() throws Exception {
+        String admin = token("QA06-ADMIN");
+        String tecnico = token("QA06-TEC");
+        JsonNode dias = get(admin, "tendencia", RANGO);
+        assertThat(dias.size()).isEqualTo(90);
+        assertThat(dias.get(0).path("inicio").asText()).isEqualTo("2026-07-12");
+        assertThat(suma(dias)).isEqualTo(150);
+        assertThat(get(admin, "tendencia", RANGO + "&granularidad=dia")).isEqualTo(dias);
+
+        JsonNode semanas = get(admin, "tendencia", RANGO + "&granularidad=semana");
+        assertThat(suma(semanas)).isEqualTo(150);
+        java.time.LocalDate anterior = null;
+        for (JsonNode punto : semanas) {
+            java.time.LocalDate inicio = java.time.LocalDate.parse(punto.path("inicio").asText());
+            assertThat(inicio.getDayOfWeek()).isEqualTo(java.time.DayOfWeek.MONDAY);
+            if (anterior != null) assertThat(inicio).isEqualTo(anterior.plusWeeks(1));
+            anterior = inicio;
+        }
+        assertThat(semanas.get(0).path("inicio").asText()).isEqualTo("2026-07-06");
+
+        JsonNode meses = get(admin, "tendencia", RANGO + "&granularidad=mes");
+        assertThat(textos(meses, "inicio")).containsExactly("2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01");
+        assertThat(suma(meses)).isEqualTo(150);
+
+        JsonNode ceros = get(admin, "tendencia", "desde=2020-01-01&hasta=2020-01-03");
+        assertThat(textos(ceros, "inicio")).containsExactly("2020-01-01", "2020-01-02", "2020-01-03");
+        assertThat(valores(ceros)).containsExactly(0L, 0L, 0L);
+
+        assertThat(suma(get(tecnico, "tendencia", RANGO + "&granularidad=semana"))).isEqualTo(8);
+        assertThat(request(admin, "tendencia", RANGO + "&granularidad=anio").statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    void tc026RegistroDe21hLimaCaeEnHoyLimaYNoEnElDiaSiguiente() throws Exception {
+        String admin = token("QA06-ADMIN");
+        // 2030-01-02 02:00 UTC = 2030-01-01 21:00 en Lima
+        jdbc.update("UPDATE solicitudes SET fecha_registro='2030-01-02 02:00:00' WHERE codigo='DASH-01-0005'");
+
+        assertThat(get(admin, "kpis", "desde=2030-01-01&hasta=2030-01-01").path("registradas").asLong()).isEqualTo(1);
+        assertThat(get(admin, "kpis", "desde=2030-01-02&hasta=2030-01-02").path("registradas").asLong()).isZero();
+        JsonNode serie = get(admin, "tendencia", "desde=2030-01-01&hasta=2030-01-02");
+        assertThat(valores(serie)).containsExactly(1L, 0L);
+        assertThat(get(admin, "kpis", "desde=2030-01-01&hasta=2030-01-01").path("desde").asText())
+            .isEqualTo("2030-01-01T00:00:00-05:00");
+    }
+
+    private long idUsuario(String codigo) {
+        return jdbc.queryForObject("SELECT id FROM usuarios WHERE codigo_institucional=?", Long.class, codigo);
+    }
+
+    private long suma(JsonNode items) {
+        return valores(items).stream().mapToLong(Long::longValue).sum();
     }
 
     @Autowired
