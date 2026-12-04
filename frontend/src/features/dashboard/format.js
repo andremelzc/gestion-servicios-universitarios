@@ -13,19 +13,28 @@ export function formatNumero(valor) {
   return formateador.format(valor);
 }
 
-// `2026-10-03` → `03/10/2026` sin pasar por Date (evita desfases de zona horaria).
-function formatearFecha(iso) {
-  const [anio, mes, dia] = iso.split('-');
-  return `${dia}/${mes}/${anio}`;
-}
+const MESES_CORTOS = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
 
 /**
- * Texto del rango aplicado, igual a como lo resuelve el backend (DashboardService): sin fechas,
- * últimos 30 días; solo `hasta`, los 30 días que terminan ese día; solo `desde`, hasta hoy.
+ * Etiqueta del eje de una serie de tendencia a partir del `inicio` (`yyyy-MM-dd`) de cada punto:
+ * `03/10` por día, `Sem. 28/09` por semana (la semana que empieza ese día) y `oct 2026` por mes.
  */
-export function describirRango({ desde, hasta } = {}) {
-  if (desde && hasta) return `del ${formatearFecha(desde)} al ${formatearFecha(hasta)}`;
-  if (desde) return `desde el ${formatearFecha(desde)} hasta hoy`;
-  if (hasta) return `los 30 días hasta el ${formatearFecha(hasta)}`;
-  return 'últimos 30 días';
+export function etiquetaPunto(inicio, granularidad = 'dia') {
+  const [anio, mes, dia] = String(inicio).split('-');
+  if (granularidad === 'mes') return `${MESES_CORTOS[Number(mes) - 1]} ${anio}`;
+  const fecha = `${dia}/${mes}`;
+  return granularidad === 'semana' ? `Sem. ${fecha}` : fecha;
 }

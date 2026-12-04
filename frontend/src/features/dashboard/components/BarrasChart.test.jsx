@@ -78,7 +78,18 @@ describe('BarrasChart', () => {
 
     const alto = (c) =>
       parseInt(c.querySelector('.recharts-responsive-container').style.height, 10);
-    expect(alto(pocos)).toBe(280);
-    expect(alto(varios)).toBe(12 * 44);
+    expect(alto(pocos)).toBe(3 * 44 + 32);
+    expect(alto(varios)).toBe(12 * 44 + 32);
+  });
+
+  it('[AUD-16] con una sola barra la tarjeta no se infla: alto mínimo y no 280 px', () => {
+    const { container } = render(<BarrasChart items={[items[0]]} horizontal />);
+
+    const alto = parseInt(
+      container.querySelector('.recharts-responsive-container').style.height,
+      10,
+    );
+    expect(alto).toBe(96);
+    expect(alto).toBeLessThan(280);
   });
 });

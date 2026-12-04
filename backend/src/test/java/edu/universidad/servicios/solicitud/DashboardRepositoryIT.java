@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import edu.universidad.servicios.config.AbstractIntegrationTest;
 import edu.universidad.servicios.dashboard.dto.SerieEstadoItem;
 import edu.universidad.servicios.dashboard.dto.SerieItem;
+import edu.universidad.servicios.dashboard.repository.DashboardConsulta;
 import edu.universidad.servicios.dashboard.repository.DashboardKpis;
 import edu.universidad.servicios.dashboard.repository.DashboardRepository;
 import edu.universidad.servicios.solicitud.dto.SolicitudResumenResponse;
@@ -122,12 +123,7 @@ class DashboardRepositoryIT extends AbstractIntegrationTest {
 	@Test
 	@Sql("/datasets/dashboard-150.sql")
 	void kpisGlobalesCumplenCa1() {
-		DashboardKpis kpis = dashboardRepository.kpis(
-			java.time.LocalDate.of(2026, 7, 12),
-			java.time.LocalDate.of(2026, 10, 9),
-			null,
-			null
-		);
+		DashboardKpis kpis = dashboardRepository.kpis(DashboardConsulta.de(java.time.LocalDate.of(2026, 7, 12), java.time.LocalDate.of(2026, 10, 9), null, null));
 
 		assertThat(kpis.registradas()).isEqualTo(150);
 		assertThat(kpis.pendientes()).isEqualTo(50);
@@ -138,12 +134,7 @@ class DashboardRepositoryIT extends AbstractIntegrationTest {
 	@Test
 	@Sql({ "/datasets/dashboard-150.sql", "/datasets/dashboard-mttr-4.sql" })
 	void mttrIgnoraSolicitudesSinFechaDeResolucionSegunCa7() {
-		DashboardKpis kpis = dashboardRepository.kpis(
-			java.time.LocalDate.of(2025, 1, 1),
-			java.time.LocalDate.of(2025, 1, 1),
-			null,
-			null
-		);
+		DashboardKpis kpis = dashboardRepository.kpis(DashboardConsulta.de(java.time.LocalDate.of(2025, 1, 1), java.time.LocalDate.of(2025, 1, 1), null, null));
 
 		assertThat(kpis.registradas()).isEqualTo(4);
 		assertThat(kpis.pendientes()).isEqualTo(1);
@@ -157,17 +148,12 @@ class DashboardRepositoryIT extends AbstractIntegrationTest {
 	void seriesPorCategoriaYPrioridadRespetanFiltrosYOrden() {
 		LocalDate desde = LocalDate.of(2026, 7, 12);
 		LocalDate hasta = LocalDate.of(2026, 10, 9);
-		List<SerieItem> categorias = dashboardRepository.porCategoria(
-			desde,
-			hasta,
-			null,
-			null
-		);
+		List<SerieItem> categorias = dashboardRepository.porCategoria(DashboardConsulta.de(desde, hasta, null, null));
 		assertThat(
 			categorias.stream().mapToLong(SerieItem::valor).sum()
 		).isEqualTo(150);
 		assertThat(
-			dashboardRepository.porPrioridad(desde, hasta, null, null)
+			dashboardRepository.porPrioridad(DashboardConsulta.de(desde, hasta, null, null))
 		).containsExactly(
 			new SerieItem("BAJA", 38),
 			new SerieItem("MEDIA", 38),
@@ -181,18 +167,13 @@ class DashboardRepositoryIT extends AbstractIntegrationTest {
 		);
 		assertThat(
 			dashboardRepository
-				.porCategoria(desde, hasta, areaTi, null)
+				.porCategoria(DashboardConsulta.de(desde, hasta, areaTi, null))
 				.stream()
 				.mapToLong(SerieItem::valor)
 				.sum()
 		).isEqualTo(75);
 		assertThat(
-			dashboardRepository.porPrioridad(
-				LocalDate.of(2026, 10, 9),
-				LocalDate.of(2026, 10, 9),
-				areaTi,
-				null
-			)
+			dashboardRepository.porPrioridad(DashboardConsulta.de(LocalDate.of(2026, 10, 9), LocalDate.of(2026, 10, 9), areaTi, null))
 		).containsExactly(
 			new SerieItem("BAJA", 1),
 			new SerieItem("MEDIA", 0),
@@ -204,12 +185,7 @@ class DashboardRepositoryIT extends AbstractIntegrationTest {
 	@Test
 	@Sql("/datasets/dashboard-150.sql")
 	void seriePorEstadoIncluyeCerosColorYOrden() {
-		List<SerieEstadoItem> estados = dashboardRepository.porEstado(
-			LocalDate.of(2026, 10, 9),
-			LocalDate.of(2026, 10, 9),
-			null,
-			null
-		);
+		List<SerieEstadoItem> estados = dashboardRepository.porEstado(DashboardConsulta.de(LocalDate.of(2026, 10, 9), LocalDate.of(2026, 10, 9), null, null));
 		assertThat(estados).containsExactly(
 			new SerieEstadoItem("REGISTRADA", 1, "#6B7280"),
 			new SerieEstadoItem("EN_EVALUACION", 0, "#D97706"),
@@ -259,31 +235,31 @@ class DashboardRepositoryIT extends AbstractIntegrationTest {
 			Long.class
 		);
 		assertThat(
-			dashboardRepository.porResponsable(desde, hasta, null, null)
+			dashboardRepository.porResponsable(DashboardConsulta.de(desde, hasta, null, null))
 		).containsExactly(
 			new SerieItem("Carlos Ruiz", 3),
 			new SerieItem("Lucía Vega", 1)
 		);
 		assertThat(
-			dashboardRepository.porResponsable(desde, hasta, null, carlos)
+			dashboardRepository.porResponsable(DashboardConsulta.de(desde, hasta, null, carlos))
 		).containsExactly(new SerieItem("Carlos Ruiz", 3));
 		assertThat(
 			dashboardRepository
-				.porCategoria(desde, hasta, null, carlos)
+				.porCategoria(DashboardConsulta.de(desde, hasta, null, carlos))
 				.stream()
 				.mapToLong(SerieItem::valor)
 				.sum()
 		).isEqualTo(3);
 		assertThat(
 			dashboardRepository
-				.porPrioridad(desde, hasta, null, carlos)
+				.porPrioridad(DashboardConsulta.de(desde, hasta, null, carlos))
 				.stream()
 				.mapToLong(SerieItem::valor)
 				.sum()
 		).isEqualTo(3);
 		assertThat(
 			dashboardRepository
-				.porEstado(desde, hasta, null, carlos)
+				.porEstado(DashboardConsulta.de(desde, hasta, null, carlos))
 				.stream()
 				.mapToLong(SerieEstadoItem::valor)
 				.sum()
@@ -295,20 +271,8 @@ class DashboardRepositoryIT extends AbstractIntegrationTest {
 	void vencidasPaginadasSoloPendientesOrdenadasPorMayorRetraso() {
 		LocalDate desde = LocalDate.of(2026, 7, 12);
 		LocalDate hasta = LocalDate.of(2026, 10, 9);
-		Page<SolicitudResumenResponse> primera = dashboardRepository.vencidas(
-			desde,
-			hasta,
-			null,
-			null,
-			PageRequest.of(0, 10)
-		);
-		Page<SolicitudResumenResponse> segunda = dashboardRepository.vencidas(
-			desde,
-			hasta,
-			null,
-			null,
-			PageRequest.of(1, 10)
-		);
+		Page<SolicitudResumenResponse> primera = dashboardRepository.vencidas(DashboardConsulta.de(desde, hasta, null, null), PageRequest.of(0, 10));
+		Page<SolicitudResumenResponse> segunda = dashboardRepository.vencidas(DashboardConsulta.de(desde, hasta, null, null), PageRequest.of(1, 10));
 		assertThat(primera.getTotalElements()).isEqualTo(50);
 		assertThat(primera.getTotalPages()).isEqualTo(5);
 		assertThat(primera.getContent())
@@ -350,7 +314,7 @@ class DashboardRepositoryIT extends AbstractIntegrationTest {
 		);
 		assertThat(
 			dashboardRepository
-				.vencidas(desde, hasta, areaTi, null, PageRequest.of(0, 10))
+				.vencidas(DashboardConsulta.de(desde, hasta, areaTi, null), PageRequest.of(0, 10))
 				.getTotalElements()
 		).isEqualTo(25);
 	}
@@ -358,13 +322,7 @@ class DashboardRepositoryIT extends AbstractIntegrationTest {
 	@Test
 	@Sql({ "/datasets/dashboard-150.sql", "/datasets/dashboard-mttr-4.sql" })
 	void vencidasExcluyeResueltasAunConSlaPasadoYRespetaFechas() {
-		Page<SolicitudResumenResponse> resultado = dashboardRepository.vencidas(
-			LocalDate.of(2025, 1, 1),
-			LocalDate.of(2025, 1, 1),
-			null,
-			null,
-			PageRequest.of(0, 2)
-		);
+		Page<SolicitudResumenResponse> resultado = dashboardRepository.vencidas(DashboardConsulta.de(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 1, 1), null, null), PageRequest.of(0, 2));
 		assertThat(resultado.getTotalElements()).isEqualTo(1);
 		assertThat(resultado.getContent())
 			.singleElement()
@@ -373,10 +331,12 @@ class DashboardRepositoryIT extends AbstractIntegrationTest {
 		assertThat(
 			dashboardRepository
 				.vencidas(
-					LocalDate.of(2025, 1, 2),
-					LocalDate.of(2025, 1, 2),
-					null,
-					null,
+					DashboardConsulta.de(
+						LocalDate.of(2025, 1, 2),
+						LocalDate.of(2025, 1, 2),
+						null,
+						null
+					),
 					PageRequest.of(0, 2)
 				)
 				.getTotalElements()

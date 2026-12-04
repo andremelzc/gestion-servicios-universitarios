@@ -85,7 +85,7 @@ class OpenApiHttpTest {
                     jsonPath(
                         "$.paths['/api/v1/dashboard/kpis'].get.summary"
                     ).value(
-                        "Obtener indicadores de solicitudes y tiempo promedio de atención"
+                        "Obtener indicadores de solicitudes, SLA y tiempo promedio de atención"
                     )
                 )
                 .andExpect(
@@ -138,7 +138,7 @@ class OpenApiHttpTest {
             when(repository.findByCorreo(usuario.getCorreo())).thenReturn(
                 java.util.Optional.of(usuario)
             );
-            when(dashboard.kpis(usuario, null, null, null)).thenReturn(
+            when(dashboard.kpis(usuario, new edu.universidad.servicios.dashboard.service.DashboardFiltros(null, null, null, null, null, null, null, null), false)).thenReturn(
                 new edu.universidad.servicios.dashboard.dto.KpisResponse(
                     null,
                     null,
@@ -147,7 +147,11 @@ class OpenApiHttpTest {
                     2,
                     66.67,
                     4.0,
-                    0
+                    0,
+                    2,
+                    100.0,
+                    null,
+                    null
                 )
             );
             String token = ctx.getBean(JwtService.class).generateToken(usuario);
@@ -166,7 +170,7 @@ class OpenApiHttpTest {
                 .andExpect(jsonPath("$.atendidas").value(2));
 
             verify(repository).findByCorreo(usuario.getCorreo());
-            verify(dashboard).kpis(usuario, null, null, null);
+            verify(dashboard).kpis(usuario, new edu.universidad.servicios.dashboard.service.DashboardFiltros(null, null, null, null, null, null, null, null), false);
         });
     }
 
@@ -242,6 +246,18 @@ class OpenApiHttpTest {
 
             .withBean(UsuarioRepository.class, () ->
                 mock(UsuarioRepository.class)
+            )
+            .withBean(
+                edu.universidad.servicios.auth.sesion.SesionService.class,
+                () -> {
+                    var sesiones = mock(
+                        edu.universidad.servicios.auth.sesion.SesionService.class
+                    );
+                    when(sesiones.validar(org.mockito.ArgumentMatchers.anyString())).thenReturn(
+                        edu.universidad.servicios.auth.sesion.EstadoSesion.VALIDA
+                    );
+                    return sesiones;
+                }
             );
     }
 

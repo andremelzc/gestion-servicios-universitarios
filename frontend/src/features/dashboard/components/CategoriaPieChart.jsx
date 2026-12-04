@@ -1,5 +1,5 @@
 import { Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
-import { coloresCategorias, formatValor } from '../chartUtils.js';
+import { COLOR_SUPERFICIE, coloresCategorias, formatValor } from '../chartUtils.js';
 import ChartCard from './ChartCard.jsx';
 
 export default function CategoriaPieChart({ datos, nivelTitulo }) {
@@ -24,7 +24,7 @@ export default function CategoriaPieChart({ datos, nivelTitulo }) {
             innerRadius="55%"
             outerRadius="85%"
             paddingAngle={2}
-            stroke="#FFFFFF"
+            stroke={COLOR_SUPERFICIE}
             isAnimationActive={false}
           />
           <Tooltip formatter={(valor) => [formatValor(valor), 'Solicitudes']} />

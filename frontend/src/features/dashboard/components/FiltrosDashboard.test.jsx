@@ -1,193 +1,150 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import { rangoDeAtajo } from '../../../components/ui/rangoFechas.js';
+import { seleccionar } from '../../../test/seleccionar.js';
 import FiltrosDashboard from './FiltrosDashboard.jsx';
-import { seleccionar, opcionesDe } from '../../../test/seleccionar.js';
 
-function llenar(desde, hasta) {
-  if (desde !== undefined)
-    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: desde } });
-  if (hasta !== undefined)
-    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: hasta } });
+const CATALOGOS = {
+  categorias: [{ id: 2, nombre: 'Redes y Wi-Fi' }],
+  prioridades: [{ id: 3, nombre: 'Alta' }],
+  tecnicos: [{ id: 14, nombre: 'Carlos', apellido: 'Ruiz' }],
+};
+const AREAS = [
+  { id: 1, nombre: 'Tecnología' },
+  { id: 2, nombre: 'Infraestructura' },
+];
+
+// Filtros como los entrega `useFiltrosDashboard`, con espías en los cambios.
+function crearFiltros(extra = {}) {
+  return {
+    periodo: rangoDeAtajo('mes', '2026-11-07'),
+    esPeriodoPorDefecto: true,
+    idArea: '',
+    idCategoria: '',
+    idPrioridad: '',
+    estado: '',
+    idTecnico: '',
+    soloVencidas: false,
+    comparar: false,
+    cambiar: vi.fn(),
+    cambiarPeriodo: vi.fn(),
+    limpiar: vi.fn(),
+    ...extra,
+  };
 }
 
-const aplicar = () => userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
-
-afterEach(() => vi.useRealTimers());
+function renderizar(filtros = crearFiltros(), props = {}) {
+  render(
+    <MemoryRouter>
+      <FiltrosDashboard filtros={filtros} catalogos={CATALOGOS} {...props} />
+    </MemoryRouter>,
+  );
+  return filtros;
+}
 
 describe('FiltrosDashboard', () => {
-  it('[US-12 CA-2] es un formulario con nombre y dos fechas etiquetadas', () => {
-    render(<FiltrosDashboard onAplicar={() => {}} />);
+  it('[#432] es una región de búsqueda con el periodo "Último mes" elegido por defecto', () => {
+    renderizar();
 
     expect(screen.getByRole('search', { name: 'Filtros del dashboard' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Desde')).toHaveAttribute('type', 'date');
-    expect(screen.getByLabelText('Hasta')).toHaveAttribute('type', 'date');
-  });
-
-  it('[US-12 CA-2] la pista describe el rango por defecto y los rangos parciales como los resuelve el backend', () => {
-    render(<FiltrosDashboard onAplicar={() => {}} />);
-
-    const pista = screen.getByText(/Sin fechas se muestran los últimos 30 días/);
-    expect(pista).toHaveTextContent(
-      'Si indicas solo Hasta, se muestran los 30 días que terminan ese día.',
-    );
-    expect(pista).toHaveTextContent('Si indicas solo Desde, se muestra hasta hoy.');
-    expect(screen.getByLabelText('Desde')).toHaveAccessibleDescription(
-      expect.stringContaining('últimos 30 días'),
+    expect(screen.getByRole('radio', { name: 'Último mes' })).toBeChecked();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Mostrando: 9 de octubre al 7 de noviembre',
     );
   });
 
-  it('[US-12 CA-2] Aplicar entrega el rango elegido', async () => {
-    const alAplicar = vi.fn();
-    render(<FiltrosDashboard onAplicar={alAplicar} />);
+  it('[#432] no tiene botón "Aplicar" ni texto largo de ayuda', () => {
+    renderizar();
 
-    llenar('2026-10-01', '2026-10-03');
-    await aplicar();
-
-    expect(alAplicar).toHaveBeenCalledWith({ desde: '2026-10-01', hasta: '2026-10-03' });
+    expect(screen.queryByRole('button', { name: 'Aplicar' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sin fechas se muestran/)).not.toBeInTheDocument();
   });
 
-  it('[US-12 CA-2] sin fechas entrega cadenas vacías (el backend aplica los últimos 30 días)', async () => {
-    const alAplicar = vi.fn();
-    render(<FiltrosDashboard onAplicar={alAplicar} />);
+  it('[#432] cada cambio se entrega al instante', async () => {
+    const filtros = renderizar();
+    const user = userEvent.setup();
 
-    await aplicar();
+    await user.click(screen.getByRole('radio', { name: 'Última semana' }));
+    expect(filtros.cambiarPeriodo).toHaveBeenCalledWith(
+      expect.objectContaining({ atajo: 'semana' }),
+    );
 
-    expect(alAplicar).toHaveBeenCalledWith({ desde: '', hasta: '' });
+    await seleccionar(user, screen.getByLabelText('Categoría'), 'Redes y Wi-Fi');
+    expect(filtros.cambiar).toHaveBeenLastCalledWith({ idCategoria: '2' });
+    await seleccionar(user, screen.getByLabelText('Prioridad'), 'Alta');
+    expect(filtros.cambiar).toHaveBeenLastCalledWith({ idPrioridad: '3' });
+    await seleccionar(user, screen.getByLabelText('Estado'), 'En atención');
+    expect(filtros.cambiar).toHaveBeenLastCalledWith({ estado: 'EN_ATENCION' });
+    await seleccionar(user, screen.getByLabelText('Responsable'), 'Carlos Ruiz');
+    expect(filtros.cambiar).toHaveBeenLastCalledWith({ idTecnico: '14' });
+
+    await user.click(screen.getByLabelText('Solo vencidas'));
+    expect(filtros.cambiar).toHaveBeenLastCalledWith({ soloVencidas: true });
+    await user.click(screen.getByLabelText('Comparar con el periodo anterior'));
+    expect(filtros.cambiar).toHaveBeenLastCalledWith({ comparar: true });
   });
 
-  it('[US-12 CA-2] acepta un rango de un solo día y rangos con una sola fecha', async () => {
-    const alAplicar = vi.fn();
-    render(<FiltrosDashboard onAplicar={alAplicar} />);
+  it('[#432] sin filtros activos no hay chips ni "Limpiar"', () => {
+    renderizar();
 
-    llenar('2026-10-03', '2026-10-03');
-    await aplicar();
-    llenar('2026-10-01', '');
-    await aplicar();
-    llenar('', '2026-10-03');
-    await aplicar();
-
-    expect(alAplicar).toHaveBeenCalledTimes(3);
-    expect(alAplicar).toHaveBeenLastCalledWith({ desde: '', hasta: '2026-10-03' });
+    expect(screen.queryByRole('region', { name: 'Filtros activos' })).not.toBeInTheDocument();
   });
 
-  it('[US-12 CA-2] ambas fechas tienen max igual a la fecha local de hoy', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    // 23:30 locales: con toISOString (UTC) la fecha podría adelantarse un día.
-    vi.setSystemTime(new Date(2026, 9, 3, 23, 30));
-    render(<FiltrosDashboard onAplicar={() => {}} />);
+  it('[#432] los filtros activos son chips que se quitan uno a uno, y "Limpiar" quita todos', async () => {
+    const filtros = renderizar(
+      crearFiltros({
+        idCategoria: '2',
+        estado: 'RESUELTA',
+        soloVencidas: true,
+        esPeriodoPorDefecto: false,
+        periodo: { atajo: 'semana', desde: '2026-11-01', hasta: '2026-11-07' },
+      }),
+    );
+    const user = userEvent.setup();
 
-    expect(screen.getByLabelText('Desde')).toHaveAttribute('max', '2026-10-03');
-    expect(screen.getByLabelText('Hasta')).toHaveAttribute('max', '2026-10-03');
+    expect(
+      screen.getByRole('button', { name: 'Quitar filtro Periodo: 1 al 7 de noviembre' }),
+    ).toBeVisible();
+    await user.click(
+      screen.getByRole('button', { name: 'Quitar filtro Categoría: Redes y Wi-Fi' }),
+    );
+    expect(filtros.cambiar).toHaveBeenLastCalledWith({ idCategoria: '' });
+    await user.click(screen.getByRole('button', { name: 'Quitar filtro Estado: Resuelta' }));
+    expect(filtros.cambiar).toHaveBeenLastCalledWith({ estado: '' });
+    await user.click(screen.getByRole('button', { name: 'Quitar filtro Solo vencidas' }));
+    expect(filtros.cambiar).toHaveBeenLastCalledWith({ soloVencidas: '' });
+
+    await user.click(screen.getByRole('button', { name: 'Limpiar todos los filtros' }));
+    expect(filtros.limpiar).toHaveBeenCalledTimes(1);
   });
 
-  describe('rango inválido (Desde posterior a Hasta)', () => {
-    async function enviarInvalido(alAplicar = vi.fn()) {
-      render(<FiltrosDashboard onAplicar={alAplicar} />);
-      llenar('2026-10-05', '2026-10-01');
-      await aplicar();
-      return alAplicar;
-    }
-
-    it('[US-12 CA-2] no aplica y avisa con una alerta', async () => {
-      const alAplicar = await enviarInvalido();
-
-      expect(alAplicar).not.toHaveBeenCalled();
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'La fecha inicial no puede ser posterior a la fecha final.',
-      );
-    });
-
-    it('[US-12 CA-2] marca Desde y Hasta como inválidos y ambos apuntan al error', async () => {
-      await enviarInvalido();
-
-      for (const nombre of ['Desde', 'Hasta']) {
-        const campo = screen.getByLabelText(nombre);
-        expect(campo).toHaveAttribute('aria-invalid', 'true');
-        expect(campo).toHaveAccessibleDescription(
-          expect.stringContaining('La fecha inicial no puede ser posterior'),
-        );
-      }
-    });
-
-    it('[US-12 CA-2] mueve el foco a Desde tras el envío fallido', async () => {
-      await enviarInvalido();
-
-      expect(screen.getByLabelText('Desde')).toHaveFocus();
-    });
-
-    it('[US-12 CA-2] al corregir el rango el aviso desaparece y se aplica', async () => {
-      const alAplicar = await enviarInvalido();
-
-      llenar('2026-10-01', '2026-10-05');
-      await aplicar();
-
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-      for (const nombre of ['Desde', 'Hasta']) {
-        expect(screen.getByLabelText(nombre)).not.toHaveAttribute('aria-invalid');
-      }
-      expect(alAplicar).toHaveBeenCalledWith({ desde: '2026-10-01', hasta: '2026-10-05' });
-    });
-  });
-});
-
-describe('FiltrosDashboard · filtro Área (RN-16, solo ADMIN)', () => {
-  const AREAS = [
-    { id: 1, nombre: 'Tecnología' },
-    { id: 2, nombre: 'Infraestructura' },
-  ];
-
-  it('[DASH-15 CA-4] sin la prop `areas` no hay selector de Área', () => {
-    render(<FiltrosDashboard onAplicar={() => {}} />);
-
+  it('[DASH-15 CA-4] sin `areas` no hay selector de Área; con `areas`, sí', async () => {
+    const { unmount } = render(
+      <MemoryRouter>
+        <FiltrosDashboard filtros={crearFiltros()} catalogos={CATALOGOS} />
+      </MemoryRouter>,
+    );
     expect(screen.queryByLabelText('Área')).not.toBeInTheDocument();
+    unmount();
+
+    const filtros = renderizar(crearFiltros(), { areas: AREAS });
+    await seleccionar(userEvent.setup(), screen.getByLabelText('Área'), 'Infraestructura');
+    expect(filtros.cambiar).toHaveBeenLastCalledWith({ idArea: '2' });
   });
 
-  it('[DASH-15 CA-4] con `areas` muestra un selector con "Todas las áreas" y cada área', () => {
-    render(<FiltrosDashboard onAplicar={() => {}} areas={AREAS} />);
+  it('[DASH-15 CA-4] el chip del área usa su nombre', () => {
+    renderizar(crearFiltros({ idArea: '2' }), { areas: AREAS });
 
-    const selector = screen.getByLabelText('Área');
-    expect(selector).toHaveAttribute('data-valor', '');
-    expect(opcionesDe(selector).map((o) => o.etiqueta)).toEqual([
-      'Todas las áreas',
-      'Tecnología',
-      'Infraestructura',
-    ]);
+    expect(
+      screen.getByRole('button', { name: 'Quitar filtro Área: Infraestructura' }),
+    ).toBeVisible();
   });
 
-  it('[DASH-15 CA-4] Aplicar entrega `idArea` numérico, o cadena vacía con "Todas las áreas"', async () => {
-    const alAplicar = vi.fn();
-    render(<FiltrosDashboard onAplicar={alAplicar} areas={AREAS} />);
-
-    await seleccionar(userEvent, screen.getByLabelText('Área'), 'Infraestructura');
-    await aplicar();
-    expect(alAplicar).toHaveBeenLastCalledWith({ desde: '', hasta: '', idArea: 2 });
-
-    await seleccionar(userEvent, screen.getByLabelText('Área'), 'Todas las áreas');
-    await aplicar();
-    expect(alAplicar).toHaveBeenLastCalledWith({ desde: '', hasta: '', idArea: '' });
-  });
-
-  it('[DASH-15 CA-4] sin áreas (cargando o error) no hay selector muerto y las fechas siguen operativas', async () => {
-    const alAplicar = vi.fn();
-    render(<FiltrosDashboard onAplicar={alAplicar} areas={[]} />);
-
-    expect(screen.queryByLabelText('Área')).not.toBeInTheDocument();
-    await aplicar();
-    expect(alAplicar).toHaveBeenCalledWith({ desde: '', hasta: '' });
-  });
-
-  it('[DASH-15 CA-4] si las áreas no cargaron avisa con un alert', () => {
-    render(
-      <FiltrosDashboard
-        onAplicar={() => {}}
-        areas={[]}
-        errorAreas="No se pudieron cargar las áreas."
-      />,
-    );
+  it('[DASH-15 CA-4] errorAreas se anuncia como alerta', () => {
+    renderizar(crearFiltros(), { errorAreas: 'No se pudieron cargar las áreas.' });
 
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudieron cargar las áreas.');
-    expect(screen.queryByLabelText('Área')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Aplicar' })).toBeEnabled();
   });
 });

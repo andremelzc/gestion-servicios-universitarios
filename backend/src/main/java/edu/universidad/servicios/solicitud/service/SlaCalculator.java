@@ -5,6 +5,7 @@ import edu.universidad.servicios.solicitud.domain.Prioridad;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 /**
@@ -15,6 +16,12 @@ import java.time.LocalDateTime;
  */
 @Component
 public class SlaCalculator {
+
+    /**
+     * Umbral "por vencer": una solicitud no finalizada cuyo límite SLA vence dentro de esta ventana
+     * (y aún no venció) se marca {@code porVencer}. Único lugar donde se define.
+     */
+    public static final Duration UMBRAL_POR_VENCER = Duration.ofHours(4);
 
     private final Clock clock;
 

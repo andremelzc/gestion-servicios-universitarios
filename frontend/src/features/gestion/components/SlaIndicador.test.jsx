@@ -12,10 +12,18 @@ describe('estadoSla', () => {
       nivel: 'aTiempo',
       texto: 'Vence en 18 h',
     });
+    // El umbral de "por vencer" lo decide el backend (`porVencer`); el front ya no fija las 4 h.
     expect(estadoSla({ fechaLimiteSla: enHoras(2), ahora: AHORA })).toMatchObject({
+      nivel: 'aTiempo',
+      texto: 'Vence en 2 h',
+    });
+    expect(estadoSla({ fechaLimiteSla: enHoras(2), porVencer: true, ahora: AHORA })).toMatchObject({
       nivel: 'porVencer',
       texto: 'Vence en 2 h',
     });
+    expect(estadoSla({ fechaLimiteSla: enHoras(30), porVencer: true, ahora: AHORA }).nivel).toBe(
+      'porVencer',
+    );
     expect(estadoSla({ fechaLimiteSla: enHoras(0.2), ahora: AHORA }).texto).toBe(
       'Vence en menos de 1 h',
     );
@@ -30,7 +38,9 @@ describe('estadoSla', () => {
   });
 
   it('prefiere el `vencida` del backend: un desfase de reloj no la marca vencida', () => {
-    expect(estadoSla({ fechaLimiteSla: enHoras(-0.1), vencida: false, ahora: AHORA })).toEqual({
+    expect(
+      estadoSla({ fechaLimiteSla: enHoras(-0.1), vencida: false, porVencer: true, ahora: AHORA }),
+    ).toEqual({
       nivel: 'porVencer',
       texto: 'Vence en menos de 1 h',
     });
@@ -96,7 +106,9 @@ describe('SlaIndicador', () => {
   });
 
   it('el icono de "por vencer" se rellena con el color del texto', () => {
-    const { container } = render(<SlaIndicador fechaLimiteSla={enHoras(2)} ahora={AHORA} />);
+    const { container } = render(
+      <SlaIndicador fechaLimiteSla={enHoras(2)} porVencer ahora={AHORA} />,
+    );
     expect(container.querySelector('path')).toHaveAttribute('fill', 'currentColor');
   });
 

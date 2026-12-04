@@ -100,3 +100,33 @@
 .chart-card__boton:hover {
   background: var(--tinte-primary, rgb(29 78 216 / 0.12));
 }
+
+/* Leyenda interactiva (clic hacia la bandeja): el botón ocupa toda la fila, ≥ 44 px de alto. */
+.chart-card__leyenda-boton {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  width: 100%;
+  min-height: var(--touch-target, 44px);
+  padding: 0 var(--space-2, 8px);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius, 8px);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chart-card__leyenda-boton:hover {
+  border-color: var(--color-primary, #1d4ed8);
+}
+
+.chart-card__leyenda-boton:focus-visible {
+  outline: 3px solid var(--color-focus, #2563eb);
+  outline-offset: 2px;
+}
+
+.chart-card__leyenda-item:has(.chart-card__leyenda-boton) {
+  display: block;
+}

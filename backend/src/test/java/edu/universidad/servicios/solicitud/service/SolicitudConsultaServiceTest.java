@@ -119,7 +119,7 @@ class SolicitudConsultaServiceTest {
         Page<Solicitud> page = new PageImpl<>(List.of(solicitud));
         when(solicitudRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
 
-        Page<SolicitudResumenResponse> resultado = service.listarMisSolicitudes(estudiante, "REGISTRADA", "monitor", PageRequest.of(0, 10));
+        Page<SolicitudResumenResponse> resultado = service.listarMisSolicitudes(estudiante, "REGISTRADA", "monitor", null, null, null, null, PageRequest.of(0, 10));
 
         assertThat(resultado.getContent()).hasSize(1);
         assertThat(resultado.getContent().get(0).codigo()).isEqualTo("SOL-2026-0100");
@@ -212,7 +212,7 @@ class SolicitudConsultaServiceTest {
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(solicitud)));
 
         Page<SolicitudResumenResponse> page = service.listarBandeja(
-                tecnico, null, null, null, null, null, null, null, null, PageRequest.of(0, 10));
+                tecnico, filtrosVacios(), PageRequest.of(0, 10));
 
         assertThat(page.getContent()).hasSize(1);
     }
@@ -221,7 +221,7 @@ class SolicitudConsultaServiceTest {
     @DisplayName("listarBandeja para ESTUDIANTE lanza 403 Forbidden")
     void listarBandejaEstudianteLanza403() {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                service.listarBandeja(estudiante, null, null, null, null, null, null, null, null, PageRequest.of(0, 10))
+                service.listarBandeja(estudiante, filtrosVacios(), PageRequest.of(0, 10))
         );
         assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
@@ -239,7 +239,7 @@ class SolicitudConsultaServiceTest {
         supSinArea.setArea(null);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                service.listarBandeja(supSinArea, null, null, null, null, null, null, null, null, PageRequest.of(0, 10))
+                service.listarBandeja(supSinArea, filtrosVacios(), PageRequest.of(0, 10))
         );
         assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
@@ -249,7 +249,7 @@ class SolicitudConsultaServiceTest {
     void listarMisSolicitudesConSortInvalidoLanzaExcepcion() {
         Pageable pageableInvalido = PageRequest.of(0, 20, Sort.by("passwordHash"));
         assertThrows(IllegalArgumentException.class, () ->
-                service.listarMisSolicitudes(estudiante, null, null, pageableInvalido)
+                service.listarMisSolicitudes(estudiante, null, null, null, null, null, null, pageableInvalido)
         );
     }
 
@@ -258,7 +258,37 @@ class SolicitudConsultaServiceTest {
     void listarMisSolicitudesConTamanoExcedidoLanzaExcepcion() {
         Pageable pageableInvalido = PageRequest.of(0, 101);
         assertThrows(IllegalArgumentException.class, () ->
-                service.listarMisSolicitudes(estudiante, null, null, pageableInvalido)
+                service.listarMisSolicitudes(estudiante, null, null, null, null, null, null, pageableInvalido)
         );
+    }
+
+    private static BandejaFiltros filtrosVacios() {
+        return new BandejaFiltros(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    @Test
+    @DisplayName("listarMisSolicitudes con desde posterior a hasta lanza 400 (ADR-015)")
+    void misSolicitudesDesdePosteriorAHastaLanza400() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                service.listarMisSolicitudes(estudiante, null, null,
+                        java.time.LocalDate.of(2026, 10, 15), java.time.LocalDate.of(2026, 10, 14),
+                        null, null, PageRequest.of(0, 10)));
+        assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @DisplayName("listarBandeja con rango de límite SLA invertido lanza 400 (ADR-015)")
+    void bandejaRangoInvertidoLanza400() {
+        Rol rolAdmin = new Rol();
+        rolAdmin.setNombre("ROLE_ADMIN");
+        Usuario admin = new Usuario();
+        admin.setId(1L);
+        admin.setRol(rolAdmin);
+        BandejaFiltros f = new BandejaFiltros(null, null, null, null, null, null, null, null, null, null, null,
+                java.time.LocalDate.of(2026, 10, 15), java.time.LocalDate.of(2026, 10, 1), null, null);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                service.listarBandeja(admin, f, PageRequest.of(0, 10)));
+        assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 }

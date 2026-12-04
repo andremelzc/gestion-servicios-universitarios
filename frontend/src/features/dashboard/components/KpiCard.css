@@ -53,3 +53,38 @@
 .kpi-card--alerta .kpi-card__valor {
   color: var(--color-danger, #b91c1c);
 }
+
+/* Comparación con el periodo anterior: variación con flecha y signo, y el valor previo. */
+.kpi-card__comparacion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1, 4px) var(--space-3, 12px);
+  margin-top: auto;
+  padding-top: var(--space-2, 8px);
+  border-top: 1px solid var(--color-border, #d1d5db);
+  font-size: 0.875rem;
+}
+
+.kpi-card__comparacion p {
+  margin: 0;
+}
+
+.kpi-card__variacion {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1, 4px);
+  font-weight: 700;
+}
+
+.kpi-card__anterior {
+  color: var(--color-text-muted, #4b5563);
+}
+
+.kpi-card__comparacion--buena .kpi-card__variacion {
+  color: var(--color-success, #047857);
+}
+
+.kpi-card__comparacion--mala .kpi-card__variacion {
+  color: var(--color-danger, #b91c1c);
+}

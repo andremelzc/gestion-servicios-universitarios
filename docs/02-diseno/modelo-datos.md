@@ -311,6 +311,7 @@ Una fila por sesión iniciada (login o registro). El `jti` del JWT identifica la
 | `idx_solicitudes_categoria (id_categoria, estado)` | Distribución por categoría y filtro por área (JOIN a `categorias`). |
 | `idx_solicitudes_prioridad (id_prioridad, estado)` | Distribución por prioridad. |
 | `idx_solicitudes_limite_sla (fecha_limite_sla)` | Solicitudes vencidas. |
+| `idx_solicitudes_fecha_registro (fecha_registro)` (migración `V4`) | Filtro por periodo del dashboard y de las listas (rango semiabierto en UTC según ADR-015), tendencia por día y orden por fecha de registro. Es simple y no compuesto con `id_categoria` porque el periodo es el único filtro obligatorio y los demás (categoría, prioridad, estado, técnico) son opcionales; un compuesto solo ayudaría a uno de ellos. |
 | `idx_historial_solicitud_fecha (id_solicitud, fecha_cambio)` | Línea de tiempo de una solicitud. |
 | `idx_comentarios_solicitud`, `idx_evidencias_solicitud` | Detalle de solicitud. |
 | `idx_usuarios_rol_area`, `idx_categorias_area` | Listados de técnicos y categorías por área. |

@@ -119,7 +119,7 @@ describe('LoginPage (AUTH-16 · CA-1, CA-2, UAT-01)', () => {
     await user.click(botonEnviar());
 
     expect(await screen.findByText('Mis solicitudes')).toBeInTheDocument();
-    expect(cuerpoRecibido).toEqual({ correo: 'juan@gmail.com', password: 'Password123' });
+    expect(cuerpoRecibido).toMatchObject({ correo: 'juan@gmail.com', password: 'Password123' });
   });
 
   it('[AUTH-16] CA-1: el login exitoso normaliza el correo, guarda la sesión y redirige', async () => {
@@ -137,7 +137,11 @@ describe('LoginPage (AUTH-16 · CA-1, CA-2, UAT-01)', () => {
     await user.click(botonEnviar());
 
     expect(await screen.findByText('Mis solicitudes')).toBeInTheDocument();
-    expect(cuerpoRecibido).toEqual({ correo: 'juan@universidad.edu', password: 'Password123' });
+    expect(cuerpoRecibido).toEqual({
+      correo: 'juan@universidad.edu',
+      password: 'Password123',
+      idDispositivo: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
     const sesion = JSON.parse(localStorage.getItem(STORAGE_KEY));
     expect(sesion.token).toBe('jwt-de-prueba');
     expect(sesion.usuario.rol).toBe('ESTUDIANTE');

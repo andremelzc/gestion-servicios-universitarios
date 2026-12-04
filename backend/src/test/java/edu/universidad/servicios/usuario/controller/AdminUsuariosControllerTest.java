@@ -18,7 +18,7 @@ class AdminUsuariosControllerTest {
     @Mock AdminUsuarioService servicio;
     @InjectMocks AdminUsuariosController controller;
     UsuarioDetails actor;
-    UsuarioAdminResponse respuesta = new UsuarioAdminResponse(22L, "COD123", "Luis", "Gomez", "luis@universidad.edu", null, "ESTUDIANTE", null, true);
+    UsuarioAdminResponse respuesta = new UsuarioAdminResponse(22L, "COD123", "Luis", "Gomez", "luis@universidad.edu", null, "ESTUDIANTE", null, true, false);
     @BeforeEach void preparar() { Usuario u = new Usuario(); u.setId(10L); actor = new UsuarioDetails(u); }
     @Test void listadoDelegaTodosLosFiltrosYPaginacion() {
         var pagina = new AdminUsuarioService.Pagina<>(List.of(respuesta), 2, 20, 41, 3);

@@ -42,4 +42,8 @@ public class RegistroRequest {
     @NotBlank(message = "La contraseña es obligatoria")
     @PasswordSegura
     private String password;
+
+    /** Identificador del navegador (opcional, 8-64 caracteres). Sin él se trata como dispositivo nuevo. */
+    @Size(min = 8, max = 64, message = "El identificador de dispositivo debe tener entre 8 y 64 caracteres")
+    private String idDispositivo;
 }

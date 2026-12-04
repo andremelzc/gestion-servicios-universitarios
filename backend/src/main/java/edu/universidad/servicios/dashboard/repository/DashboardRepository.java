@@ -1,10 +1,11 @@
 package edu.universidad.servicios.dashboard.repository;
 
+import edu.universidad.servicios.common.ZonaHoraria;
 import edu.universidad.servicios.dashboard.dto.SerieEstadoItem;
 import edu.universidad.servicios.dashboard.dto.SerieItem;
+import edu.universidad.servicios.dashboard.dto.TendenciaItem;
 import edu.universidad.servicios.solicitud.dto.SolicitudResumenResponse;
 import java.sql.Timestamp;
-import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -16,40 +17,95 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class DashboardRepository {
 
-	private static final String CONSULTA_KPIS = """
-	SELECT
-	    COUNT(*) AS registradas,
-	    COALESCE(SUM(CASE
-	        WHEN s.estado IN ('REGISTRADA', 'EN_EVALUACION', 'ASIGNADA', 'EN_ATENCION')
-	        THEN 1 ELSE 0
-	    END), 0) AS pendientes,
-	    COALESCE(SUM(CASE
-	        WHEN s.estado IN ('RESUELTA', 'CERRADA')
-	        THEN 1 ELSE 0
-	    END), 0) AS atendidas,
-	    AVG(CASE
-	        WHEN s.fecha_resolucion IS NOT NULL
-	        THEN TIMESTAMPDIFF(MINUTE, s.fecha_registro, s.fecha_resolucion) / 60.0
-	    END) AS mttr_horas,
-	    COALESCE(SUM(CASE
-	        WHEN s.estado IN ('REGISTRADA', 'EN_EVALUACION', 'ASIGNADA', 'EN_ATENCION')
-	            AND s.fecha_limite_sla < UTC_TIMESTAMP()
-	        THEN 1 ELSE 0
-	    END), 0) AS vencidas
-	FROM solicitudes s
-	JOIN categorias c ON c.id = s.id_categoria
-	WHERE s.fecha_registro >= :desde
-	  AND s.fecha_registro < :hastaExclusivo
-	  AND (:idArea IS NULL OR c.id_area = :idArea)
-	  AND (:idTecnico IS NULL OR s.id_tecnico_asignado = :idTecnico)
-	""";
+	private static final String PENDIENTES_SQL =
+		"('REGISTRADA', 'EN_EVALUACION', 'ASIGNADA', 'EN_ATENCION')";
 
-	private static final String FILTRO_SOLICITUDES = """
-	WHERE s.fecha_registro >= :desde
-	  AND s.fecha_registro < :hastaExclusivo
-	  AND (:idArea IS NULL OR c.id_area = :idArea)
-	  AND (:idTecnico IS NULL OR s.id_tecnico_asignado = :idTecnico)
-	""";
+	/**
+	 * Filtros opcionales comunes a todas las consultas (alcance por rol incluido: el servicio
+	 * decide idArea/idTecnico). No incluye el periodo.
+	 */
+	private static final String FILTROS_OPCIONALES =
+		"""
+		  AND (:idArea IS NULL OR c.id_area = :idArea)
+		  AND (:idTecnico IS NULL OR s.id_tecnico_asignado = :idTecnico)
+		  AND (:idCategoria IS NULL OR s.id_categoria = :idCategoria)
+		  AND (:idPrioridad IS NULL OR s.id_prioridad = :idPrioridad)
+		  AND (:estado IS NULL OR s.estado = :estado)
+		  AND (:soloVencidas = 0 OR (s.estado IN
+		""" +
+		PENDIENTES_SQL +
+		" AND s.fecha_limite_sla < UTC_TIMESTAMP()))\n";
+
+	private static final String CONSULTA_KPIS =
+		"""
+		SELECT
+		    COUNT(*) AS registradas,
+		    COALESCE(SUM(CASE
+		        WHEN s.estado IN
+		""" +
+		PENDIENTES_SQL +
+		"""
+		
+		        THEN 1 ELSE 0
+		    END), 0) AS pendientes,
+		    COALESCE(SUM(CASE
+		        WHEN s.estado IN ('RESUELTA', 'CERRADA')
+		        THEN 1 ELSE 0
+		    END), 0) AS atendidas,
+		    AVG(CASE
+		        WHEN s.fecha_resolucion IS NOT NULL
+		        THEN TIMESTAMPDIFF(MINUTE, s.fecha_registro, s.fecha_resolucion) / 60.0
+		    END) AS mttr_horas,
+		    COALESCE(SUM(CASE
+		        WHEN s.estado IN
+		""" +
+		PENDIENTES_SQL +
+		"""
+		
+		            AND s.fecha_limite_sla < UTC_TIMESTAMP()
+		        THEN 1 ELSE 0
+		    END), 0) AS vencidas
+		FROM solicitudes s
+		JOIN categorias c ON c.id = s.id_categoria
+		WHERE s.fecha_registro >= :desde
+		  AND s.fecha_registro < :hastaExclusivo
+		""" +
+		FILTROS_OPCIONALES;
+
+	/** Resueltas cuya fecha de RESOLUCIÓN cae en el periodo (mismos filtros opcionales y alcance). */
+	private static final String CONSULTA_RESUELTAS =
+		"""
+		SELECT
+		    COUNT(*) AS resueltas,
+		    COALESCE(SUM(CASE
+		        WHEN s.fecha_limite_sla IS NOT NULL
+		            AND s.fecha_resolucion <= s.fecha_limite_sla
+		        THEN 1 ELSE 0
+		    END), 0) AS a_tiempo
+		FROM solicitudes s
+		JOIN categorias c ON c.id = s.id_categoria
+		WHERE s.fecha_resolucion >= :desde
+		  AND s.fecha_resolucion < :hastaExclusivo
+		""" +
+		FILTROS_OPCIONALES;
+
+	private static final String FILTRO_SOLICITUDES =
+		"""
+		WHERE s.fecha_registro >= :desde
+		  AND s.fecha_registro < :hastaExclusivo
+		""" +
+		FILTROS_OPCIONALES;
+
+	/** Solicitudes registradas por día de Lima (el offset se pasa como parámetro). */
+	private static final String CONSULTA_TENDENCIA_DIARIA =
+		"""
+		SELECT DATE(DATE_ADD(s.fecha_registro, INTERVAL :offsetSegundos SECOND)) AS dia,
+		       COUNT(*) AS valor
+		FROM solicitudes s
+		JOIN categorias c ON c.id = s.id_categoria
+		""" +
+		FILTRO_SOLICITUDES +
+		" GROUP BY dia ORDER BY dia";
 
 	private static final String SOLICITUDES_FILTRADAS =
 		"""
@@ -140,63 +196,52 @@ public class DashboardRepository {
 		this.jdbcTemplate = jdbcTemplate;
 	}
 
-	public DashboardKpis kpis(
-		LocalDate desde,
-		LocalDate hasta,
-		Integer idArea,
-		Long idTecnico
-	) {
+	public DashboardKpis kpis(DashboardConsulta consulta) {
+		MapSqlParameterSource parametros = parametros(consulta);
+		long[] resueltas = jdbcTemplate.queryForObject(
+			CONSULTA_RESUELTAS,
+			parametros,
+			(rs, rowNum) ->
+				new long[] { rs.getLong("resueltas"), rs.getLong("a_tiempo") }
+		);
 		return jdbcTemplate.queryForObject(
 			CONSULTA_KPIS,
-			parametros(desde, hasta, idArea, idTecnico),
+			parametros,
 			(rs, rowNum) ->
 				new DashboardKpis(
 					rs.getLong("registradas"),
 					rs.getLong("pendientes"),
 					rs.getLong("atendidas"),
 					rs.getBigDecimal("mttr_horas"),
-					rs.getLong("vencidas")
+					rs.getLong("vencidas"),
+					resueltas[0],
+					resueltas[1]
 				)
 		);
 	}
 
-	public List<SerieItem> porCategoria(
-		LocalDate desde,
-		LocalDate hasta,
-		Integer idArea,
-		Long idTecnico
-	) {
+	public List<SerieItem> porCategoria(DashboardConsulta consulta) {
 		return jdbcTemplate.query(
 			CONSULTA_POR_CATEGORIA,
-			parametros(desde, hasta, idArea, idTecnico),
+			parametros(consulta),
 			(rs, rowNum) ->
 				new SerieItem(rs.getString("nombre"), rs.getLong("valor"))
 		);
 	}
 
-	public List<SerieItem> porPrioridad(
-		LocalDate desde,
-		LocalDate hasta,
-		Integer idArea,
-		Long idTecnico
-	) {
+	public List<SerieItem> porPrioridad(DashboardConsulta consulta) {
 		return jdbcTemplate.query(
 			CONSULTA_POR_PRIORIDAD,
-			parametros(desde, hasta, idArea, idTecnico),
+			parametros(consulta),
 			(rs, rowNum) ->
 				new SerieItem(rs.getString("nombre"), rs.getLong("valor"))
 		);
 	}
 
-	public List<SerieEstadoItem> porEstado(
-		LocalDate desde,
-		LocalDate hasta,
-		Integer idArea,
-		Long idTecnico
-	) {
+	public List<SerieEstadoItem> porEstado(DashboardConsulta consulta) {
 		return jdbcTemplate.query(
 			CONSULTA_POR_ESTADO,
-			parametros(desde, hasta, idArea, idTecnico),
+			parametros(consulta),
 			(rs, rowNum) ->
 				new SerieEstadoItem(
 					rs.getString("nombre"),
@@ -206,25 +251,34 @@ public class DashboardRepository {
 		);
 	}
 
-	public List<SerieItem> porResponsable(
-		LocalDate desde,
-		LocalDate hasta,
-		Integer idArea,
-		Long idTecnico
-	) {
+	public List<SerieItem> porResponsable(DashboardConsulta consulta) {
 		return jdbcTemplate.query(
 			CONSULTA_POR_RESPONSABLE,
-			parametros(desde, hasta, idArea, idTecnico),
+			parametros(consulta),
 			(rs, rowNum) ->
 				new SerieItem(rs.getString("nombre"), rs.getLong("valor"))
 		);
 	}
 
+	/** Solicitudes registradas por día de Lima (solo días con al menos una), en orden ascendente. */
+	public List<TendenciaItem> tendenciaDiaria(DashboardConsulta consulta) {
+		MapSqlParameterSource parametros = parametros(consulta).addValue(
+			"offsetSegundos",
+			ZonaHoraria.OFFSET_LIMA.getTotalSeconds()
+		);
+		return jdbcTemplate.query(
+			CONSULTA_TENDENCIA_DIARIA,
+			parametros,
+			(rs, rowNum) ->
+				new TendenciaItem(
+					rs.getDate("dia").toLocalDate(),
+					rs.getLong("valor")
+				)
+		);
+	}
+
 	public Page<SolicitudResumenResponse> vencidas(
-		LocalDate desde,
-		LocalDate hasta,
-		Integer idArea,
-		Long idTecnico,
+		DashboardConsulta consulta,
 		Pageable pageable
 	) {
 		if (pageable.isUnpaged()) {
@@ -232,12 +286,7 @@ public class DashboardRepository {
 				"La consulta de vencidas requiere paginación"
 			);
 		}
-		MapSqlParameterSource parametros = parametros(
-			desde,
-			hasta,
-			idArea,
-			idTecnico
-		);
+		MapSqlParameterSource parametros = parametros(consulta);
 		Long total = jdbcTemplate.queryForObject(
 			CONSULTA_TOTAL_VENCIDAS,
 			parametros,
@@ -267,19 +316,15 @@ public class DashboardRepository {
 		return new PageImpl<>(contenido, pageable, total);
 	}
 
-	private MapSqlParameterSource parametros(
-		LocalDate desde,
-		LocalDate hasta,
-		Integer idArea,
-		Long idTecnico
-	) {
+	private MapSqlParameterSource parametros(DashboardConsulta c) {
 		return new MapSqlParameterSource()
-			.addValue("desde", Timestamp.valueOf(desde.atStartOfDay()))
-			.addValue(
-				"hastaExclusivo",
-				Timestamp.valueOf(hasta.plusDays(1).atStartOfDay())
-			)
-			.addValue("idArea", idArea)
-			.addValue("idTecnico", idTecnico);
+			.addValue("desde", Timestamp.valueOf(c.desde()))
+			.addValue("hastaExclusivo", Timestamp.valueOf(c.hastaExclusivo()))
+			.addValue("idArea", c.idArea())
+			.addValue("idTecnico", c.idTecnico())
+			.addValue("idCategoria", c.idCategoria())
+			.addValue("idPrioridad", c.idPrioridad())
+			.addValue("estado", c.estado())
+			.addValue("soloVencidas", c.soloVencidas() ? 1 : 0);
 	}
 }

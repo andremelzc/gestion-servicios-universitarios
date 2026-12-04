@@ -16,13 +16,17 @@ describe('MSW · handlers del dashboard (API §3.4)', () => {
     expect(cuerpo).toEqual(kpisEjemplo);
     expect(Object.keys(cuerpo).sort()).toEqual(
       [
+        'anterior',
         'atendidas',
+        'cumplimientoSla',
         'desde',
         'hasta',
         'mttrHoras',
         'pendientes',
         'porcentajeResueltas',
         'registradas',
+        'resueltasEnPeriodo',
+        'variacion',
         'vencidas',
       ].sort(),
     );

@@ -15,6 +15,9 @@ const ETIQUETAS_ESTADO = {
   CERRADA: 'Cerrada',
 };
 
+// Códigos de los 6 estados en el orden del ciclo de vida (UX §2.1), para los filtros por estado.
+export const CODIGOS_ESTADO = Object.keys(ETIQUETAS_ESTADO);
+
 const ETIQUETAS_PRIORIDAD = {
   BAJA: 'Baja',
   MEDIA: 'Media',
