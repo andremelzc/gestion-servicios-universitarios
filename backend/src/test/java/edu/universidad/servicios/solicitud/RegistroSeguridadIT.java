@@ -1,5 +1,6 @@
 package edu.universidad.servicios.solicitud;
 
+import edu.universidad.servicios.config.TokenTestSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.universidad.servicios.auth.security.JwtService;
 import edu.universidad.servicios.builder.UsuarioTestBuilder;
@@ -56,6 +57,8 @@ class RegistroSeguridadIT extends AbstractIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private JwtService jwtService;
+    @Autowired
+    private edu.universidad.servicios.auth.sesion.SesionService sesiones;
     @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private RolRepository rolRepository;
     @Autowired private CategoriaRepository categoriaRepository;
@@ -103,7 +106,7 @@ class RegistroSeguridadIT extends AbstractIntegrationTest {
 
         var peticion = multipart("/api/v1/solicitudes")
                 .file(new MockMultipartFile("solicitud", "", MediaType.APPLICATION_JSON_VALUE, objectMapper.writeValueAsBytes(solicitud(descripcion))))
-                .header("Authorization", "Bearer " + jwtService.generateToken(estudianteA));
+                .header("Authorization", "Bearer " + TokenTestSupport.token(jwtService, sesiones, estudianteA));
         if (archivo != null) {
             peticion.file(archivo);
         }
@@ -173,7 +176,7 @@ class RegistroSeguridadIT extends AbstractIntegrationTest {
         Long idEvidencia = evidenciaRepository.findAll().stream()
                 .filter(e -> e.getSolicitud().getId().equals(id))
                 .map(EvidenciaArchivo::getId).findFirst().orElseThrow();
-        String tokenB = "Bearer " + jwtService.generateToken(estudianteB);
+        String tokenB = "Bearer " + TokenTestSupport.token(jwtService, sesiones, estudianteB);
         String base = "/api/v1/solicitudes/" + id;
 
         for (String ruta : List.of(base, base + "/historial", base + "/evidencias/" + idEvidencia)) {
@@ -185,7 +188,7 @@ class RegistroSeguridadIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[?(@.id == " + id + ")]").isEmpty());
         // Control positivo: el dueño sí la ve
-        mockMvc.perform(get(base).header("Authorization", "Bearer " + jwtService.generateToken(estudianteA)))
+        mockMvc.perform(get(base).header("Authorization", "Bearer " + TokenTestSupport.token(jwtService, sesiones, estudianteA)))
                 .andExpect(status().isOk());
     }
 }

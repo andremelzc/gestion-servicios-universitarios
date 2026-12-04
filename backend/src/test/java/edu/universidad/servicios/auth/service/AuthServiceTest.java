@@ -6,6 +6,9 @@ import edu.universidad.servicios.auth.dto.LoginRequest;
 import edu.universidad.servicios.auth.dto.RegistroRequest;
 import edu.universidad.servicios.auth.exception.PasswordActualIncorrectaException;
 import edu.universidad.servicios.auth.security.JwtService;
+import edu.universidad.servicios.auth.sesion.DatosCliente;
+import edu.universidad.servicios.auth.sesion.SesionActivaException;
+import edu.universidad.servicios.auth.sesion.SesionService;
 import edu.universidad.servicios.builder.UsuarioTestBuilder;
 import edu.universidad.servicios.common.exception.RecursoEnConflictoException;
 import edu.universidad.servicios.usuario.domain.Rol;
@@ -49,6 +52,11 @@ class AuthServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private SesionService sesionService;
+
+    private static final DatosCliente CLIENTE = new DatosCliente("Mozilla/5.0 Chrome/120", "127.0.0.1");
+
     @InjectMocks
     private AuthService authService;
 
@@ -79,9 +87,11 @@ class AuthServiceTest {
         when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
                 .thenReturn(new UsernamePasswordAuthenticationToken(request.getCorreo(), request.getPassword()));
         when(usuarioRepository.findByCorreo("estudiante@universidad.edu")).thenReturn(Optional.of(estudiante));
-        when(jwtService.generateToken(estudiante)).thenReturn("jwt.token.mock");
+        request.setIdDispositivo("dispositivo-12345");
+        when(sesionService.iniciar(estudiante, "dispositivo-12345", CLIENTE)).thenReturn("jti-1");
+        when(jwtService.generateToken(estudiante, "jti-1")).thenReturn("jwt.token.mock");
 
-        AuthResponse response = authService.login(request);
+        AuthResponse response = authService.login(request, CLIENTE);
 
         assertNotNull(response);
         assertEquals("jwt.token.mock", response.getToken());
@@ -110,10 +120,11 @@ class AuthServiceTest {
         when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
                 .thenThrow(new BadCredentialsException("Credenciales incorrectas"));
 
-        assertThrows(BadCredentialsException.class, () -> authService.login(request));
+        assertThrows(BadCredentialsException.class, () -> authService.login(request, CLIENTE));
+        verify(sesionService, never()).iniciar(any(), any(), any());
         verify(usuarioRepository, never()).findByCorreo(anyString());
         verify(usuarioRepository, never()).save(any(Usuario.class));
-        verify(jwtService, never()).generateToken(any(Usuario.class));
+        verify(jwtService, never()).generateToken(any(Usuario.class), anyString());
     }
 
     @Test
@@ -131,9 +142,11 @@ class AuthServiceTest {
         when(usuarioRepository.existsByCodigoInstitucional("20230001")).thenReturn(false);
         when(rolRepository.findByNombre("ROLE_ESTUDIANTE")).thenReturn(Optional.of(rolEstudiante));
         when(passwordEncoder.encode("Password123")).thenReturn("encodedPassword");
-        when(jwtService.generateToken(any(Usuario.class))).thenReturn("jwt.token.nuevo");
+        request.setIdDispositivo("dispositivo-12345");
+        when(sesionService.iniciar(any(Usuario.class), eq("dispositivo-12345"), eq(CLIENTE))).thenReturn("jti-2");
+        when(jwtService.generateToken(any(Usuario.class), eq("jti-2"))).thenReturn("jwt.token.nuevo");
 
-        AuthResponse response = authService.registrar(request);
+        AuthResponse response = authService.registrar(request, CLIENTE);
 
         assertNotNull(response);
         assertEquals("jwt.token.nuevo", response.getToken());
@@ -164,7 +177,7 @@ class AuthServiceTest {
 
         when(usuarioRepository.existsByCorreo("duplicado@universidad.edu")).thenReturn(true);
 
-        assertThrows(RecursoEnConflictoException.class, () -> authService.registrar(request));
+        assertThrows(RecursoEnConflictoException.class, () -> authService.registrar(request, CLIENTE));
         verify(usuarioRepository, never()).save(any(Usuario.class));
     }
 
@@ -176,7 +189,7 @@ class AuthServiceTest {
         when(usuarioRepository.existsByCorreo("nuevo@universidad.edu")).thenReturn(false);
         when(usuarioRepository.existsByCodigoInstitucional("20230001")).thenReturn(true);
 
-        assertThrows(RecursoEnConflictoException.class, () -> authService.registrar(request));
+        assertThrows(RecursoEnConflictoException.class, () -> authService.registrar(request, CLIENTE));
         verify(usuarioRepository, never()).save(any(Usuario.class));
         verify(rolRepository, never()).findByNombre(anyString());
         verify(passwordEncoder, never()).encode(anyString());
@@ -191,7 +204,7 @@ class AuthServiceTest {
         when(usuarioRepository.existsByCodigoInstitucional("20230001")).thenReturn(false);
         when(rolRepository.findByNombre("ROLE_ESTUDIANTE")).thenReturn(Optional.empty());
 
-        assertThrows(IllegalStateException.class, () -> authService.registrar(request));
+        assertThrows(IllegalStateException.class, () -> authService.registrar(request, CLIENTE));
     }
 
     @Test
@@ -207,6 +220,43 @@ class AuthServiceTest {
 
         assertEquals("nuevoHashEncriptado", estudiante.getPasswordHash());
         verify(usuarioRepository).save(estudiante);
+        verify(sesionService).revocarDeUsuario(estudiante.getId(), "cambio-password", null);
+    }
+
+    @Test
+    @DisplayName("Login con otra sesión viva propaga el 409 y no emite token ni toca el último acceso")
+    void loginBloqueadoPorSesionActiva() {
+        LoginRequest request = new LoginRequest("estudiante@universidad.edu", "Password123");
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenReturn(new UsernamePasswordAuthenticationToken(request.getCorreo(), request.getPassword()));
+        when(usuarioRepository.findByCorreo("estudiante@universidad.edu")).thenReturn(Optional.of(estudiante));
+        when(sesionService.iniciar(estudiante, null, CLIENTE))
+                .thenThrow(new SesionActivaException(java.time.Instant.now(), "Chrome en Windows"));
+
+        assertThrows(SesionActivaException.class, () -> authService.login(request, CLIENTE));
+
+        verify(jwtService, never()).generateToken(any(Usuario.class), anyString());
+        verify(usuarioRepository, never()).save(any(Usuario.class));
+        assertNull(estudiante.getUltimoAcceso());
+    }
+
+    @Test
+    @DisplayName("Perfil devuelve el objeto usuario con el rol sin prefijo ROLE_")
+    void perfilDeSesion() {
+        AuthResponse.UsuarioSesion p = authService.perfil(estudiante);
+
+        assertEquals(estudiante.getId(), p.id());
+        assertEquals("estudiante@universidad.edu", p.correo());
+        assertEquals("ESTUDIANTE", p.rol());
+        assertNull(p.idArea());
+    }
+
+    @Test
+    @DisplayName("Logout revoca la sesión del jti con motivo logout")
+    void logoutRevocaSesion() {
+        authService.logout("jti-3");
+
+        verify(sesionService).revocar("jti-3", "logout");
     }
 
     @Test

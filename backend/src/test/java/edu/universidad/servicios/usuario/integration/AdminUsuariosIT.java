@@ -1,5 +1,6 @@
 package edu.universidad.servicios.usuario.integration;
 
+import edu.universidad.servicios.config.TokenTestSupport;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -55,6 +56,8 @@ class AdminUsuariosIT extends AbstractIntegrationTest {
 
     @Autowired
     JwtService jwt;
+    @Autowired
+    private edu.universidad.servicios.auth.sesion.SesionService sesiones;
 
     @Autowired
     PasswordEncoder encoder;
@@ -64,7 +67,10 @@ class AdminUsuariosIT extends AbstractIntegrationTest {
 
     @AfterEach
     void limpiar() {
-        ids.forEach(id -> jdbc.update("delete from usuarios where id = ?", id));
+        ids.forEach(id -> {
+            jdbc.update("delete from sesiones_usuario where id_usuario = ? or revocada_por = ?", id, id);
+            jdbc.update("delete from usuarios where id = ?", id);
+        });
         areaIds.forEach(id ->
             jdbc.update("delete from areas where id = ?", id)
         );
@@ -104,7 +110,7 @@ class AdminUsuariosIT extends AbstractIntegrationTest {
     @Test
     void crudHttpValidacionFiltrosYRevocacion() throws Exception {
         long admin = crear("ADMIN", null);
-        String token = jwt.generateToken(
+        String token = TokenTestSupport.token(jwt, sesiones, 
             usuarios.findById(admin).orElseThrow()
         );
         var d = alta("TECNICO", area());
@@ -181,7 +187,7 @@ class AdminUsuariosIT extends AbstractIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.idArea").isEmpty());
         Usuario u = usuarios.findById(id).orElseThrow();
-        String tokenUsuario = jwt.generateToken(u);
+        String tokenUsuario = TokenTestSupport.token(jwt, sesiones, u);
         mvc.perform(
             delete("/api/v1/admin/usuarios/" + id).header(
                 "Authorization",
@@ -212,7 +218,7 @@ class AdminUsuariosIT extends AbstractIntegrationTest {
                 rol,
                 rol.equals("ESTUDIANTE") ? null : d.getIdArea()
             );
-            String otroToken = jwt.generateToken(
+            String otroToken = TokenTestSupport.token(jwt, sesiones, 
                 usuarios.findById(otro).orElseThrow()
             );
             for (String ruta : List.of(

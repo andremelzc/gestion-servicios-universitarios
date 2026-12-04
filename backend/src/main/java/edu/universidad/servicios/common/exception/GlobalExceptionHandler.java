@@ -135,6 +135,28 @@ public class GlobalExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(edu.universidad.servicios.auth.sesion.SesionActivaException.class)
+    public ProblemDetail handleSesionActiva(
+        edu.universidad.servicios.auth.sesion.SesionActivaException ex
+    ) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
+            HttpStatus.CONFLICT,
+            edu.universidad.servicios.auth.security.CodigosSesion.detalleActiva(
+                ex.getInicioSesion(), ex.getNavegador()
+            )
+        );
+        pd.setTitle("Sesión activa");
+        pd.setType(URI.create("https://api.servicios.edu/errors/sesion-activa"));
+        pd.setProperty(
+            "codigo",
+            edu.universidad.servicios.auth.security.CodigosSesion.ACTIVA
+        );
+        pd.setProperty("inicioSesion", ex.getInicioSesion().toString());
+        pd.setProperty("navegador", ex.getNavegador());
+        addCommonProperties(pd);
+        return pd;
+    }
+
     @ExceptionHandler(RecursoEnConflictoException.class)
     public ProblemDetail handleConflictoException(
         RecursoEnConflictoException ex

@@ -7,7 +7,10 @@ import edu.universidad.servicios.auth.dto.CambiarPasswordRequest;
 import edu.universidad.servicios.auth.dto.LoginRequest;
 import edu.universidad.servicios.auth.dto.RegistroRequest;
 import edu.universidad.servicios.auth.exception.PasswordActualIncorrectaException;
+import edu.universidad.servicios.auth.security.JwtAuthenticationFilter;
 import edu.universidad.servicios.auth.security.UsuarioDetails;
+import edu.universidad.servicios.auth.sesion.DatosCliente;
+import jakarta.servlet.http.HttpServletRequest;
 import edu.universidad.servicios.auth.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -49,10 +52,12 @@ public class AuthController {
             @ApiResponse(responseCode = "200", description = "Autenticación exitosa",
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = AuthResponse.class))),
             @ApiResponse(responseCode = "400", description = "Credenciales con formato incorrecto"),
-            @ApiResponse(responseCode = "401", description = "Correo o contraseña incorrectos")
+            @ApiResponse(responseCode = "401", description = "Correo o contraseña incorrectos"),
+            @ApiResponse(responseCode = "409", description = "La cuenta ya tiene una sesión activa en otro dispositivo (codigo sesion-activa)")
     })
-    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-        AuthResponse response = authService.login(request);
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request,
+                                              HttpServletRequest http) {
+        AuthResponse response = authService.login(request, DatosCliente.de(http));
         return ResponseEntity.ok(response);
     }
 
@@ -74,8 +79,9 @@ public class AuthController {
             @ApiResponse(responseCode = "400", description = "Datos de registro inválidos o campo no permitido"),
             @ApiResponse(responseCode = "409", description = "El correo o código institucional ya está registrado")
     })
-    public ResponseEntity<AuthResponse> registro(@Valid @RequestBody RegistroRequest request) {
-        AuthResponse response = authService.registrar(request);
+    public ResponseEntity<AuthResponse> registro(@Valid @RequestBody RegistroRequest request,
+                                                HttpServletRequest http) {
+        AuthResponse response = authService.registrar(request, DatosCliente.de(http));
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -102,6 +108,20 @@ public class AuthController {
         }
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+    }
+
+    /** Cierra la sesión del token presentado (ADR-016). */
+    @PostMapping("/logout")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Cerrar sesión",
+            description = "Revoca la sesión del token presentado; el token deja de servir al instante.")
+    @ApiResponse(responseCode = "204", description = "Sesión cerrada")
+    public ResponseEntity<Void> logout(HttpServletRequest http) {
+        Object jti = http.getAttribute(JwtAuthenticationFilter.ATRIBUTO_JTI);
+        if (jti instanceof String id) {
+            authService.logout(id);
+        }
+        return ResponseEntity.noContent().build();
     }
 
     /**
