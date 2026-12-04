@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { dashboardApi } from '../../../services/dashboard.api.js';
 import { PaginaCargando } from '../../../components/ui/Skeleton.jsx';
@@ -7,16 +8,17 @@ import CategoriaPieChart from '../components/CategoriaPieChart.jsx';
 import EstadoBarChart from '../components/EstadoBarChart.jsx';
 import FiltrosDashboard from '../components/FiltrosDashboard.jsx';
 import KpiResumen from '../components/KpiResumen.jsx';
-import { describirRango } from '../format.js';
 import PrioridadBarChart from '../components/PrioridadBarChart.jsx';
 import ResponsableBarChart from '../components/ResponsableBarChart.jsx';
 import WidgetDashboard from '../components/WidgetDashboard.jsx';
 import VencidasWidget from '../components/VencidasWidget.jsx';
+import TendenciaChart from '../components/TendenciaChart.jsx';
 import { useAreas } from '../hooks/useAreas.js';
+import useFiltrosDashboard, { GRANULARIDADES } from '../hooks/useFiltrosDashboard.js';
+import useCatalogosBandeja from '../../gestion/hooks/useCatalogosBandeja.js';
+import Select from '../../../components/ui/Select.jsx';
+import { urlBandeja } from '../urlBandeja.js';
 import './DashboardPage.css';
-
-// Sin fechas el backend aplica los últimos 30 días (API §3.4).
-const FILTROS_INICIALES = { desde: '', hasta: '' };
 
 // Roles con acceso al dashboard (api-rest §3.4: T, S, D); solo el ESTUDIANTE recibe 403.
 const ROLES_CON_DASHBOARD = ['TECNICO', 'SUPERVISOR', 'ADMIN'];
@@ -58,12 +60,25 @@ function AccesoNoPermitido() {
 }
 
 // El filtro Área existe solo para ADMIN (RN-16): supervisor y técnico quedan acotados por el
-// backend, así que para ellos no se pide `/areas` ni se envía `idArea`.
+// backend, así que para ellos no se pide `/areas` ni se envía `idArea`. Los filtros viven en la URL
+// (`useFiltrosDashboard`), con "Último mes" por defecto, y se aplican sin botón.
 function DashboardContenido({ esAdmin }) {
-  const [filtros, setFiltros] = useState(FILTROS_INICIALES);
+  const navegar = useNavigate();
+  const filtrosUrl = useFiltrosDashboard({ esAdmin });
   const { areas, error: errorAreas } = useAreas(esAdmin);
-  // Área aplicada (no la elegida sin aplicar): solo un ADMIN puede tener `idArea` en los filtros.
-  const nombreArea = areas.find((a) => a.id === filtros.idArea)?.nombre;
+  const catalogos = useCatalogosBandeja();
+
+  // Mismo objeto mientras no cambie su contenido: los widgets lo usan como dependencia de su efecto.
+  const clave = JSON.stringify(filtrosUrl.filtros);
+  const filtros = useMemo(() => JSON.parse(clave), [clave]);
+  const filtrosKpis = useMemo(
+    () => ({ ...filtros, ...(filtrosUrl.comparar ? { comparar: true } : {}) }),
+    [filtros, filtrosUrl.comparar],
+  );
+  const filtrosTendencia = useMemo(
+    () => ({ ...filtros, granularidad: filtrosUrl.granularidad }),
+    [filtros, filtrosUrl.granularidad],
+  );
 
   return (
     <main className="dashboard-page">
@@ -73,22 +88,45 @@ function DashboardContenido({ esAdmin }) {
         icono="chart"
       />
       <FiltrosDashboard
-        onAplicar={setFiltros}
+        filtros={filtrosUrl}
+        catalogos={catalogos}
         areas={esAdmin ? areas : undefined}
         errorAreas={esAdmin && errorAreas ? 'No se pudieron cargar las áreas.' : undefined}
       />
-      <p className="dashboard-page__rango" aria-live="polite">
-        {`Mostrando: ${describirRango(filtros)}${nombreArea ? ` · Área ${nombreArea}` : ''}`}
-      </p>
 
       <WidgetDashboard
         titulo="Indicadores clave"
         cargar={dashboardApi.kpis}
-        filtros={filtros}
+        filtros={filtrosKpis}
         compacto
       >
-        {(datos) => <KpiResumen datos={datos} />}
+        {(datos) => <KpiResumen datos={datos} comparar={filtrosUrl.comparar} />}
       </WidgetDashboard>
+
+      <div className="dashboard-page__tendencia">
+        <label className="panel-filtros__campo dashboard-page__granularidad">
+          Agrupar la tendencia
+          <Select
+            value={filtrosUrl.granularidad}
+            onChange={(e) => filtrosUrl.cambiar({ granularidad: e.target.value })}
+          >
+            {GRANULARIDADES.map(({ id, nombre }) => (
+              <option key={id} value={id}>
+                {nombre}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <WidgetDashboard
+          titulo="Tendencia de solicitudes"
+          cargar={dashboardApi.tendencia}
+          filtros={filtrosTendencia}
+        >
+          {(datos) => (
+            <TendenciaChart datos={datos} granularidad={filtrosUrl.granularidad} nivelTitulo={2} />
+          )}
+        </WidgetDashboard>
+      </div>
 
       <div className="dashboard-page__graficos">
         <WidgetDashboard
@@ -117,11 +155,17 @@ function DashboardContenido({ esAdmin }) {
           cargar={dashboardApi.porEstado}
           filtros={filtros}
         >
-          {(datos) => <EstadoBarChart datos={datos} nivelTitulo={2} />}
+          {(datos) => (
+            <EstadoBarChart
+              datos={datos}
+              nivelTitulo={2}
+              onSeleccionar={(codigo) => navegar(urlBandeja(codigo, filtrosUrl))}
+            />
+          )}
         </WidgetDashboard>
       </div>
 
-      <VencidasWidget key={JSON.stringify(filtros)} filtros={filtros} />
+      <VencidasWidget key={clave} filtros={filtros} />
     </main>
   );
 }

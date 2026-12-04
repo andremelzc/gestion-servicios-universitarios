@@ -42,7 +42,12 @@ describe('PrioridadBarChart', () => {
     const muestras = [...container.querySelectorAll('.chart-card__muestra rect')].map((r) =>
       r.getAttribute('fill'),
     );
-    expect(muestras).toEqual(['#047857', '#1D4ED8', '#B45309', '#B91C1C']);
+    expect(muestras).toEqual([
+      'var(--color-success, #047857)',
+      'var(--color-primary, #1d4ed8)',
+      'var(--color-warning, #b45309)',
+      'var(--color-danger, #b91c1c)',
+    ]);
     const barras = [...container.querySelectorAll('.recharts-bar-rectangle path')].map((p) =>
       p.getAttribute('fill'),
     );

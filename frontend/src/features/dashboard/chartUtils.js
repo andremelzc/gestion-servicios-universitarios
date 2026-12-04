@@ -1,6 +1,6 @@
 // Utilidades compartidas por los gráficos del dashboard.
 // Los colores salen de los tokens de UX §2.1 (estado, éxito, advertencia, peligro),
-// nunca de la paleta por defecto de la librería.
+// nunca de la paleta por defecto de la librería ni de hex sueltos (AUD-20).
 
 import {
   COLOR_NEUTRO,
@@ -12,26 +12,39 @@ import {
 
 // Etiquetas y color de estado viven en `components/ui/catalogos.js` (los comparten EstadoBadge y PrioridadTag).
 export { COLOR_NEUTRO, colorEstado, etiquetaEstado, etiquetaPrioridad };
-export const COLOR_PRIMARIO = '#1D4ED8';
+
+// Colores como `var(--token, respaldo)` de `styles/tokens.css` (AUD-20): un atributo SVG `fill` o
+// `stroke` acepta `var()`, así que los gráficos siguen al sistema de diseño y no a hex sueltos. El
+// respaldo es el valor del token por si la hoja de estilos no cargó.
+const token = (nombre, respaldo) => `var(${nombre}, ${respaldo})`;
+
+export const COLOR_PRIMARIO = token('--color-primary', '#1d4ed8');
+export const COLOR_TEXTO = token('--color-text', '#111827');
+export const COLOR_TEXTO_SUAVE = token('--color-text-muted', '#4b5563');
+export const COLOR_SUPERFICIE = token('--color-surface', '#ffffff');
+
+const COLOR_EXITO = token('--color-success', '#047857');
+const COLOR_ADVERTENCIA = token('--color-warning', '#b45309');
+const COLOR_PELIGRO = token('--color-danger', '#b91c1c');
 
 // Paleta categórica (series sin color semántico); cicla si hay más categorías.
 const PALETA_CATEGORIAS = [
-  '#1D4ED8',
-  '#047857',
-  '#B45309',
-  '#7C3AED',
-  '#B91C1C',
-  '#0E7490',
-  '#BE185D',
-  '#4B5563',
+  COLOR_PRIMARIO,
+  COLOR_EXITO,
+  COLOR_ADVERTENCIA,
+  token('--color-chart-violeta', '#7c3aed'),
+  COLOR_PELIGRO,
+  token('--color-chart-cian', '#0e7490'),
+  token('--color-chart-rosa', '#be185d'),
+  COLOR_TEXTO_SUAVE,
 ];
 
 // Prioridad: éxito (baja) → primario (media) → advertencia (alta) → peligro (crítica).
 const COLORES_PRIORIDAD = {
-  BAJA: '#047857',
-  MEDIA: '#1D4ED8',
-  ALTA: '#B45309',
-  CRITICA: '#B91C1C',
+  BAJA: COLOR_EXITO,
+  MEDIA: COLOR_PRIMARIO,
+  ALTA: COLOR_ADVERTENCIA,
+  CRITICA: COLOR_PELIGRO,
 };
 
 const formateadorValor = new Intl.NumberFormat('es-PE');
