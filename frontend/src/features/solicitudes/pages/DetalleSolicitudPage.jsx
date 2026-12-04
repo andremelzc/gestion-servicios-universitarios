@@ -184,6 +184,7 @@ function DetalleSolicitud({ id }) {
         <SlaIndicador
           fechaLimiteSla={datos.fechaLimiteSla}
           vencida={datos.vencida}
+          porVencer={datos.porVencer}
           estadoCodigo={datos.estadoCodigo ?? datos.estado?.codigo}
           ahora={ahora}
         />

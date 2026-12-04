@@ -1,0 +1,35 @@
+info:
+  name: Sesion - login dispositivo A (estudiante2)
+  type: http
+  seq: 29
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "correo": "estudiante2.demo@universidad.edu",
+        "password": "contraseña123_",
+        "idDispositivo": "bruno-f3-dispositivo-A"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const data = res.getBody();
+        if (data && data.token) {
+          bru.setVar("tokenE2", data.token);
+          bru.setVar("tokenE2Id", data.usuario.id);
+        }
+    - type: tests
+      code: |-
+        test("200 y token emitido", function () { expect(res.getStatus()).to.equal(200); expect(res.getBody().token).to.be.a("string"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

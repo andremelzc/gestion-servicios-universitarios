@@ -1,5 +1,5 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -67,7 +67,7 @@ describe('BandejaSupervisorPage', () => {
     expect(screen.getByRole('tab', { name: 'Todas' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('aplica los filtros de prioridad, categoría, técnico y vencidas', async () => {
+  it('aplica los filtros de prioridad, categoría, técnico y urgencia "Vencidas"', async () => {
     const consultas = espiarBandeja();
     render(
       <MemoryRouter>
@@ -79,7 +79,7 @@ describe('BandejaSupervisorPage', () => {
     await seleccionar(userEvent, await screen.findByLabelText('Prioridad'), 'Alta');
     await seleccionar(userEvent, screen.getByLabelText('Categoría'), 'Equipos de Cómputo');
     await seleccionar(userEvent, screen.getByLabelText('Técnico'), 'Carlos Ruiz');
-    await userEvent.click(screen.getByLabelText('Solo vencidas'));
+    await seleccionar(userEvent, screen.getByLabelText('Urgencia'), 'Vencidas');
 
     await waitFor(() => expect(ultima(consultas).get('vencidas')).toBe('true'));
     expect(ultima(consultas).get('idPrioridad')).toBe('3');
@@ -394,5 +394,130 @@ describe('BandejaSupervisorPage', () => {
         'Esta solicitud ya cambió de estado',
       );
     });
+  });
+});
+
+// #431: periodo, urgencia, orden por vencimiento y filtros en la URL.
+describe('BandejaSupervisorPage · filtros de fecha y urgencia (#431)', () => {
+  let ubicacion;
+  function Sonda() {
+    ubicacion = useLocation();
+    return null;
+  }
+  const renderConUrl = (url = '/bandeja') =>
+    render(
+      <MemoryRouter initialEntries={[url]}>
+        <Sonda />
+        <BandejaSupervisorPage />
+      </MemoryRouter>,
+    );
+
+  it('"Último día" y "Por vencer" envían hoy como desde/hasta y porVencer=true', async () => {
+    const consultas = espiarBandeja();
+    renderConUrl();
+    await screen.findByText('SOL-2026-0150');
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Último día' }));
+    await seleccionar(userEvent, screen.getByLabelText('Urgencia'), 'Por vencer');
+
+    await waitFor(() => expect(ultima(consultas).get('porVencer')).toBe('true'));
+    const consulta = ultima(consultas);
+    expect(consulta.get('desde')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(consulta.get('desde')).toBe(consulta.get('hasta'));
+    expect(consulta.has('vencidas')).toBe(false);
+    expect(ubicacion.search).toContain('periodo=dia');
+    expect(ubicacion.search).toContain('urgencia=porVencer');
+  });
+
+  it('ordena por vencimiento desde la cabecera SLA', async () => {
+    const consultas = espiarBandeja();
+    renderConUrl();
+    await screen.findByText('SOL-2026-0150');
+
+    await userEvent.click(screen.getByRole('button', { name: 'SLA' }));
+
+    await waitFor(() => expect(ultima(consultas).get('sort')).toBe('fechaLimiteSla,asc'));
+    expect(screen.getByRole('columnheader', { name: 'SLA' })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
+  });
+
+  it('recarga con los filtros de la URL y los muestra como chips que se pueden quitar', async () => {
+    const consultas = espiarBandeja();
+    renderConUrl(
+      '/bandeja?pestana=todas&periodo=personalizado&desde=2026-11-01&hasta=2026-11-07&urgencia=vencidas&idPrioridad=3',
+    );
+    await screen.findByText('SOL-2026-0150');
+
+    expect(consultas[0].get('desde')).toBe('2026-11-01');
+    expect(consultas[0].get('vencidas')).toBe('true');
+    expect(consultas[0].has('estado')).toBe(false);
+    expect(screen.getByRole('tab', { name: 'Todas' })).toHaveAttribute('aria-selected', 'true');
+    expect(
+      screen.getByRole('button', { name: 'Quitar filtro Periodo: 1 al 7 de noviembre' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Quitar filtro Urgencia: Vencidas' })).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar filtro Urgencia: Vencidas' }));
+    await waitFor(() => expect(ultima(consultas).has('vencidas')).toBe(false));
+    expect(ultima(consultas).get('idPrioridad')).toBe('3');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Limpiar todos los filtros' }));
+    await waitFor(() => expect(ultima(consultas).has('desde')).toBe(false));
+    expect(ultima(consultas).has('idPrioridad')).toBe(false);
+    expect(ubicacion.search).toBe('?pestana=todas');
+  });
+
+  it('llegar con un estado (desde el dashboard) consulta solo ese estado', async () => {
+    const consultas = espiarBandeja();
+    renderConUrl('/bandeja?pestana=todas&estado=EN_ATENCION&periodo=semana');
+    await screen.findByText('SOL-2026-0150');
+
+    expect(consultas[0].getAll('estado')).toEqual(['EN_ATENCION']);
+    expect(screen.getByRole('button', { name: 'Quitar filtro Estado: En atención' })).toBeVisible();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'En curso' }));
+    await waitFor(() =>
+      expect(ultima(consultas).getAll('estado')).toEqual(['ASIGNADA', 'EN_ATENCION']),
+    );
+    expect(ubicacion.search).not.toContain('estado=EN_ATENCION');
+  });
+
+  it('un rango con desde posterior a hasta no consulta y anuncia el error', async () => {
+    const consultas = espiarBandeja();
+    renderConUrl('/bandeja?periodo=personalizado&desde=2026-11-01&hasta=2026-11-07');
+    await screen.findByText('SOL-2026-0150');
+    const antes = consultas.length;
+
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-11-20' } });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('no puede ser posterior');
+    expect(consultas).toHaveLength(antes);
+  });
+
+  it('sin resultados con filtros ofrece "Limpiar filtros"', async () => {
+    espiarBandeja((params) => paginaDe(params.has('porVencer') ? [] : [resumenEjemplo]));
+    renderConUrl('/bandeja?pestana=todas&urgencia=porVencer');
+
+    await screen.findByText('No hay solicitudes con estos filtros');
+    await userEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    await screen.findByText('SOL-2026-0150');
+  });
+
+  it('el indicador "Por vencer" sale del `porVencer` del API, no de un umbral fijo', async () => {
+    espiarBandeja(() =>
+      paginaDe([
+        {
+          ...resumenEjemplo,
+          vencida: false,
+          porVencer: true,
+          fechaLimiteSla: '2100-01-01T00:00:00',
+        },
+      ]),
+    );
+    renderConUrl();
+    const fila = (await screen.findByText('SOL-2026-0150')).closest('tr');
+    expect(fila.querySelector('[data-sla]')).toHaveAttribute('data-sla', 'porVencer');
   });
 });

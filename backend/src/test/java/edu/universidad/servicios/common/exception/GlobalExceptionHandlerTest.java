@@ -279,4 +279,36 @@ class GlobalExceptionHandlerTest {
             "trace-forbidden"
         );
     }
+
+    @Test
+    @DisplayName("[#418] Una ruta inexistente responde 404 RFC 7807 y no 500")
+    void rutaInexistenteResponde404() {
+        MDC.put("traceId", "trace-404");
+        ProblemDetail pd = exceptionHandler.handleNoResourceFound(
+            new org.springframework.web.servlet.resource.NoResourceFoundException(
+                org.springframework.http.HttpMethod.GET,
+                "/api/v1/no-existe",
+                "api/v1/no-existe"
+            )
+        );
+        assertThat(pd.getStatus()).isEqualTo(404);
+        assertThat(pd.getType().toString()).isEqualTo(
+            "https://api.servicios.edu/errors/not-found"
+        );
+        assertThat(pd.getProperties().get("traceId")).isEqualTo("trace-404");
+    }
+
+    @Test
+    @DisplayName("[#418] Un método no permitido responde 405 RFC 7807 y no 500")
+    void metodoNoPermitidoResponde405() {
+        MDC.put("traceId", "trace-405");
+        ProblemDetail pd = exceptionHandler.handleMethodNotSupported(
+            new org.springframework.web.HttpRequestMethodNotSupportedException(
+                "DELETE"
+            )
+        );
+        assertThat(pd.getStatus()).isEqualTo(405);
+        assertThat(pd.getDetail()).contains("DELETE");
+        assertThat(pd.getProperties().get("traceId")).isEqualTo("trace-405");
+    }
 }

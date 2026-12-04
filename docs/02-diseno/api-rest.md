@@ -13,8 +13,8 @@
 | **Versionado** | Prefijo en la ruta (`/v1`). Cambios incompatibles → `/v2`; los compatibles (campos nuevos opcionales) no suben versión. |
 | **Formato** | JSON UTF-8 (`application/json`). Archivos: `multipart/form-data`. Errores: `application/problem+json` (RFC 7807). |
 | **Nombres** | Rutas en minúsculas con guiones (`mis-solicitudes`); campos JSON en `camelCase`; recursos en plural. |
-| **Fechas** | ISO-8601 en **UTC** con sufijo `Z` (`2026-10-03T15:04:05Z`). El frontend convierte a `America/Lima`. |
-| **Autenticación** | Cabecera `Authorization: Bearer <JWT>` salvo los endpoints públicos (§4). |
+| **Fechas** | Las marcas de tiempo de las respuestas son ISO-8601 en **UTC** con sufijo `Z` (`2026-10-03T15:04:05Z`); el frontend las convierte a `America/Lima`. Los **filtros** `desde`/`hasta` son fechas `yyyy-MM-dd` en hora de Lima (§1.3, [ADR-015](decisiones-arquitectura.md#adr-015--zona-horaria-americalima-para-los-rangos-de-fecha)). |
+| **Autenticación** | Cabecera `Authorization: Bearer <JWT>` salvo los endpoints públicos (§4). Una **sesión única por cuenta** en el servidor ([ADR-016](decisiones-arquitectura.md#adr-016--sesión-única-por-cuenta)): el token deja de servir al cerrar sesión, por inactividad (30 min) o por cierre forzado. |
 | **Identificadores en ruta** | Id numérico (`/solicitudes/150`). El **código** (`SOL-2026-0150`) es el identificador visible para personas y se devuelve siempre en el cuerpo. |
 | **Idempotencia** | `GET`, `PUT` y `DELETE` son idempotentes; una transición repetida responde 409 (ya no es válida), nunca duplica efectos. |
 | **Paginación** | `?page=0&size=20&sort=fechaRegistro,desc`. `size` por defecto 20, máximo 100. Respuesta: ver §2.3. |
@@ -29,12 +29,13 @@
 |:---:|:---|
 | **200 OK** | Lectura o actualización correcta con cuerpo. |
 | **201 Created** | Recurso creado; incluye cabecera `Location`. |
-| **204 No Content** | Operación correcta sin cuerpo (baja lógica, cambio de contraseña). |
+| **204 No Content** | Operación correcta sin cuerpo (baja lógica, cambio de contraseña, cierre de sesión, cierre forzado de sesión). |
 | **400 Bad Request** | Validación fallida, JSON mal formado, HTML en texto (RN-18), parámetro inválido. |
-| **401 Unauthorized** | Sin token, token inválido/expirado, credenciales incorrectas o cuenta inactiva. |
+| **401 Unauthorized** | Sin token (antes respondía 403), token inválido/expirado, credenciales incorrectas o cuenta inactiva. Con propiedad `codigo`: `sesion-expirada` (inactividad) o `sesion-revocada` (sesión cerrada, reemplazada o cerrada por un administrador). |
 | **403 Forbidden** | Autenticado pero su **rol** no permite la operación. |
-| **404 Not Found** | No existe **o está fuera del alcance** del usuario (RN-16). |
-| **409 Conflict** | Transición de estado no permitida (RN-06); duplicado (correo, nombre de catálogo). |
+| **404 Not Found** | No existe **o está fuera del alcance** del usuario (RN-16); también una ruta inexistente (RFC 7807). |
+| **409 Conflict** | Transición de estado no permitida (RN-06); duplicado (correo, nombre de catálogo); login con otra sesión viva (`codigo` = `sesion-activa`); cierre forzado de un usuario sin sesión activa. |
+| **405 Method Not Allowed** | Método HTTP no admitido en la ruta (RFC 7807). |
 | **413 Payload Too Large** | Archivo > 5 MB. |
 | **415 Unsupported Media Type** | Tipo de archivo no permitido. |
 | **429 Too Many Requests** | Límite de peticiones excedido. |
@@ -55,6 +56,33 @@
 ```
 Para 400 se añade `errores`: mapa `campo → mensaje`. Ejemplos por código en [Arquitectura §8](arquitectura-tecnica.md#8-manejo-centralizado-de-errores).
 
+**Errores de sesión (ADR-016).** Los 401 y 409 de sesión añaden la propiedad `codigo` (y el `type` termina en el mismo código):
+
+| `codigo` | HTTP | Cuándo | Propiedades extra |
+|:---|:---:|:---|:---|
+| `sesion-activa` | 409 | `POST /auth/login` o `/auth/registro` con otra sesión viva de otro dispositivo; no se emite token | `inicioSesion` (instante ISO-8601 UTC) y `navegador` de la otra sesión |
+| `sesion-expirada` | 401 | Petición con un token cuya sesión superó 30 min sin actividad | — |
+| `sesion-revocada` | 401 | Token de una sesión cerrada (logout), reemplazada, cerrada al cambiar la contraseña o desactivar la cuenta, o cerrada por un administrador | — |
+
+```json
+// 409 en POST /auth/login
+{ "type": ".../sesion-activa", "title": "Sesión activa", "status": 409,
+  "detail": "Tu cuenta ya tiene una sesión activa en otro dispositivo (iniciada hace 12 min en Chrome en Windows). …",
+  "codigo": "sesion-activa", "inicioSesion": "2026-12-04T15:04:05Z", "navegador": "Chrome en Windows",
+  "timestamp": "…", "traceId": "…" }
+```
+
+Un 401 **sin token** o con token mal formado responde ahora en RFC 7807 con `type` `…/unauthorized` y **sin** `codigo` (antes respondía 403 sin cuerpo problem+json).
+
+### 1.3 Filtros por fecha
+
+Regla común a `mis-solicitudes`, la bandeja y el dashboard ([ADR-015](decisiones-arquitectura.md#adr-015--zona-horaria-americalima-para-los-rangos-de-fecha)):
+
+- `desde` y `hasta` son fechas **`yyyy-MM-dd`**, ambas **inclusivas**, interpretadas en hora de **Lima** (UTC−5).
+- El backend las convierte al intervalo semiabierto en UTC `[desde 00:00 Lima, hasta + 1 día 00:00 Lima)`; es decir, `[desde 05:00 UTC, hasta + 1 día 05:00 UTC)`.
+- `desde` posterior a `hasta` → **400**; un formato distinto de `yyyy-MM-dd` → **400** (RFC 7807). Se puede indicar solo uno de los dos extremos.
+- Los pares `resueltaDesde/Hasta`, `cerradaDesde/Hasta` y `limiteDesde/Hasta` de la bandeja siguen la misma regla sobre `fecha_resolucion`, `fecha_cierre` y `fecha_limite_sla`.
+
 ---
 
 ## 2. Modelos comunes
@@ -72,8 +100,10 @@ Para 400 se añade `errores`: mapa `campo → mensaje`. Ejemplos por código en 
   "categoria": "Equipos de Cómputo", "area": "Tecnologías de la Información",
   "prioridad": "ALTA", "estado": "ASIGNADA",
   "solicitante": "Juan Pérez", "tecnico": "Carlos Ruiz",
-  "fechaRegistro": "2026-10-03T15:04:05Z", "fechaLimiteSla": "2026-10-04T15:04:05Z", "vencida": false }
+  "fechaRegistro": "2026-10-03T15:04:05Z", "fechaLimiteSla": "2026-10-04T15:04:05Z", "vencida": false,
+  "porVencer": false }
 ```
+`porVencer` (último campo) es `true` si la solicitud no está `RESUELTA` ni `CERRADA` y su `fechaLimiteSla` cae entre ahora y ahora + 4 h (constante `SlaCalculator.UMBRAL_POR_VENCER`).
 
 ### 2.3 `Page<T>`
 ```json
@@ -90,17 +120,25 @@ Para 400 se añade `errores`: mapa `campo → mensaje`. Ejemplos por código en 
 
 | Método y ruta | Acceso | Descripción | Éxito | Errores |
 |:---|:---:|:---|:---:|:---|
-| `POST /auth/login` | P | Inicia sesión | 200 | 400, 401, 429 |
-| `POST /auth/registro` | P | Autoregistro de estudiante (rol forzado) | 201 | 400, 409 |
-| `GET /auth/me` | A | Perfil del usuario autenticado | 200 | 401 |
-| `PUT /auth/cambiar-password` | A | Cambia la contraseña propia | 204 | 400, 401 |
+| `POST /auth/login` | P | Inicia sesión | 200 | 400, 401, 409 (`sesion-activa`), 429 |
+| `POST /auth/registro` | P | Autoregistro de estudiante (rol forzado) | 201 | 400, 409 (duplicado o `sesion-activa`) |
+| `POST /auth/logout` | A | Cierra la sesión del token presentado | 204 | 401 |
+| `GET /auth/me` | A | Perfil del usuario autenticado; renueva el último movimiento de la sesión | 200 | 401 (`sesion-expirada`, `sesion-revocada`) |
+| `PUT /auth/cambiar-password` | A | Cambia la contraseña propia (revoca la sesión) | 204 | 400, 401 |
 
-*Cerrar sesión no tiene endpoint:* al ser *stateless*, el cliente elimina el token ([ADR-004](decisiones-arquitectura.md#adr-004--jwt-de-8-horas-sin-refresh-token)).
+**Sesión única ([ADR-016](decisiones-arquitectura.md#adr-016--sesión-única-por-cuenta)).** Cada cuenta tiene una sola sesión viva, identificada por el `jti` del JWT. `POST /auth/logout` revoca la sesión al instante (el token se rechaza después con 401 `sesion-revocada`) y responde 204 aunque el token ya no esté vigente en el servidor. La sesión se libera tras **30 min** sin peticiones y el token tiene un tope absoluto de **8 h**. Parámetros de configuración del backend:
+
+| Propiedad | Valor | Significado |
+|:---|:---:|:---|
+| `app.sesion.inactividad-minutos` | 30 | Minutos sin peticiones tras los que la sesión expira. |
+| `app.sesion.tope-minutos` | 480 | Duración máxima absoluta de una sesión. |
+| `app.sesion.actualizacion-minima-segundos` | 60 | El último movimiento se escribe como mucho una vez por este intervalo. |
 
 **`POST /auth/login`**
 ```json
-// Request
-{ "correo": "juan@universidad.edu", "password": "Password123" }
+// Request  (idDispositivo es opcional, 8–64 caracteres: UUID que el navegador guarda en localStorage)
+{ "correo": "juan@universidad.edu", "password": "Password123",
+  "idDispositivo": "3f1c9a52-7d0e-4b0a-9c1e-5d2b8a6f4e10" }
 
 // 200 OK
 { "token": "eyJhbGciOiJIUzI1NiJ9...", "tipo": "Bearer", "expiraEn": 28800,
@@ -111,7 +149,9 @@ Para 400 se añade `errores`: mapa `campo → mensaje`. Ejemplos por código en 
 { "type": ".../no-autenticado", "title": "No autenticado", "status": 401,
   "detail": "Credenciales inválidas", "traceId": "…" }
 ```
-Validación: `correo` formato email y obligatorio; `password` obligatoria.
+Validación: `correo` formato email y obligatorio; `password` obligatoria; `idDispositivo` opcional (8–64). Sin `idDispositivo` el cliente se trata como dispositivo nuevo. Volver a entrar con el **mismo** `idDispositivo` reemplaza su propia sesión; con **otro** mientras exista una sesión viva → **409** `sesion-activa` (§1.2) y no se emite token.
+
+**`POST /auth/logout`** → 204 sin cuerpo. **`GET /auth/me`** → 200 con `UsuarioSesion` (`{ id, nombre, apellido, correo, rol, idArea }`); sin sesión válida → 401 `sesion-expirada` o `sesion-revocada`.
 
 **`POST /auth/registro`**
 ```json
@@ -120,6 +160,7 @@ Validación: `correo` formato email y obligatorio; `password` obligatoria.
   "correo": "juan@universidad.edu", "password": "Password123" }
 // 201 Created → mismo cuerpo que login (inicio de sesión automático)
 ```
+`registro` acepta también `idDispositivo` opcional (8–64) y crea la sesión del nuevo usuario.
 | Campo | Regla |
 |:---|:---|
 | `codigoInstitucional` | Obligatorio, `^[A-Za-z0-9]{6,20}$`, único. |
@@ -136,7 +177,7 @@ Validación: `correo` formato email y obligatorio; `password` obligatoria.
 | Método y ruta | Acceso | Descripción | Éxito | Errores |
 |:---|:---:|:---|:---:|:---|
 | `POST /solicitudes` | A | Registra una solicitud (multipart) | 201 | 400, 413, 415 |
-| `GET /solicitudes/mis-solicitudes` | A | Solicitudes registradas por el usuario | 200 | 400 |
+| `GET /solicitudes/mis-solicitudes` | A | Solicitudes registradas por el usuario (filtros en §3.2) | 200 | 400 |
 | `GET /solicitudes` | T, S, D | Bandeja con filtros (alcance por rol) | 200 | 400, 403 |
 | `GET /solicitudes/{id}` | A* | Detalle (*si está en su alcance) | 200 | 404 |
 | `GET /solicitudes/{id}/historial` | A* | Línea de tiempo inmutable | 200 | 404 |
@@ -172,7 +213,34 @@ Validación: `correo` formato email y obligatorio; `password` obligatoria.
 | `ubicacionCampus`, `ubicacionAmbiente` | Obligatorios, ≤ 100, sin HTML. |
 | Archivos | RN-15; si alguno falla, **no se crea nada** (400/413/415). |
 
-**`GET /solicitudes`** — filtros: `estado` (uno o varios, repetible), `idPrioridad`, `idCategoria`, `idTecnico`, `q` (texto en código o título), `desde`, `hasta` (fecha de registro), `vencidas=true`, `page`, `size`, `sort`. Respuesta `Page<SolicitudResumen>`. Alcance: técnico → asignadas a él; supervisor → su área; admin → todas. Un `ESTUDIANTE` recibe 403 (debe usar `mis-solicitudes`).
+**`GET /solicitudes/mis-solicitudes`** — filtros opcionales y combinables (el alcance siempre es «las registradas por mí»):
+
+| Parámetro | Descripción |
+|:---|:---|
+| `estado` | Código de estado (`REGISTRADA`, …, `CERRADA`). |
+| `q` | Texto en código, título o descripción. |
+| `desde`, `hasta` | Fecha de **registro**, `yyyy-MM-dd` inclusivas, hora de Lima (§1.3). |
+| `idCategoria`, `idPrioridad` | Id de categoría o prioridad. |
+| `sort`, `page`, `size` | Orden (por defecto `fechaRegistro,desc`) y paginación (§1). |
+
+Respuesta `Page<SolicitudResumen>`. `desde > hasta` o fecha con formato inválido → 400.
+
+**`GET /solicitudes`** (bandeja) — filtros:
+
+| Parámetro | Descripción |
+|:---|:---|
+| `estado` | Uno o varios códigos (repetible). |
+| `idPrioridad`, `idCategoria`, `idTecnico` | Ids. |
+| `q` | Texto en código, título o descripción, o **nombre, apellido, «nombre apellido» o código institucional del solicitante**. |
+| `desde`, `hasta` | Fecha de **registro**, `yyyy-MM-dd` (antes eran instantes ISO; ahora `LocalDate` en hora de Lima, §1.3). |
+| `resueltaDesde`, `resueltaHasta` | Fecha de resolución (`fecha_resolucion`), mismo formato. |
+| `cerradaDesde`, `cerradaHasta` | Fecha de cierre (`fecha_cierre`), mismo formato. |
+| `limiteDesde`, `limiteHasta` | Fecha límite de SLA (`fecha_limite_sla`), mismo formato. |
+| `vencidas=true` | Solo solicitudes con SLA vencido (RN-10). |
+| `porVencer=true` | Solicitudes **no** `RESUELTA` ni `CERRADA` cuyo límite SLA cae entre ahora y ahora + 4 h (`SlaCalculator.UMBRAL_POR_VENCER`). |
+| `sort`, `page`, `size` | Orden (por defecto `fechaRegistro,desc`) y paginación. |
+
+Respuesta `Page<SolicitudResumen>`; cada elemento incluye `porVencer`. Alcance por rol sin cambios: técnico → asignadas a él; supervisor → su área; admin → todas. Un `ESTUDIANTE` recibe 403 (debe usar `mis-solicitudes`). Cualquier par `…Desde > …Hasta` o fecha inválida → 400.
 
 **`GET /solicitudes/{id}`**
 ```json
@@ -228,24 +296,47 @@ Respuesta de todas las transiciones: **200** con el `SolicitudDetalle` actualiza
 
 ### 3.4 Dashboard — `/dashboard`
 
-Todos aceptan `desde` y `hasta` (fechas ISO, por `fechaRegistro`; por defecto, últimos 30 días) y, solo para `ADMIN`, `idArea`. Acceso: **T, S, D**. El alcance depende del rol (RN-16): técnico → sus asignadas; supervisor → su área; admin → global o el `idArea` indicado. El estudiante recibe 403.
+Acceso: **T, S, D**. El estudiante recibe 403. Todos los endpoints aceptan los mismos filtros, que se combinan con AND:
+
+| Parámetro | Descripción |
+|:---|:---|
+| `desde`, `hasta` | `yyyy-MM-dd` inclusivas, hora de Lima (§1.3). Periodo por **fecha de registro**. Por defecto `hasta` = hoy (Lima) y `desde` = `hasta` − 29 días. |
+| `idArea` | Solo para `ADMIN`; el supervisor queda acotado a su área e **ignora** `idArea`. |
+| `idCategoria`, `idPrioridad` | Ids. |
+| `estado` | `REGISTRADA`, `EN_EVALUACION`, `ASIGNADA`, `EN_ATENCION`, `RESUELTA` o `CERRADA`; cualquier otro valor → 400. |
+| `idTecnico` | Técnico asignado. Si quien consulta es técnico solo ve lo suyo y un `idTecnico` ajeno se **ignora**. |
+| `soloVencidas` | `true` → solo solicitudes con SLA vencido. |
+
+El alcance por rol (RN-16) se aplica siempre: técnico → sus asignadas; supervisor → su área; admin → global o el `idArea` indicado.
 
 | Método y ruta | Respuesta |
 |:---|:---|
-| `GET /dashboard/kpis` | Objeto de KPIs (abajo) |
+| `GET /dashboard/kpis` | Objeto de KPIs (abajo); acepta además `comparar=true` |
 | `GET /dashboard/por-categoria` | `[{ "nombre": "Redes y Wi-Fi", "valor": 30 }]` |
 | `GET /dashboard/por-prioridad` | `[{ "nombre": "ALTA", "valor": 12 }]` |
 | `GET /dashboard/por-estado` | `[{ "nombre": "EN_ATENCION", "valor": 9, "colorHex": "#7C3AED" }]` |
 | `GET /dashboard/por-responsable` | `[{ "nombre": "Carlos Ruiz", "valor": 18 }]` |
 | `GET /dashboard/vencidas` | `Page<SolicitudResumen>` de solicitudes vencidas (RN-10) |
+| `GET /dashboard/tendencia?granularidad=dia\|semana\|mes` | `[{ "inicio": "2026-10-01", "valor": 4 }]` |
+
+`tendencia` cuenta solicitudes **registradas** por bucket: `dia` (día de Lima), `semana` (inicia en **lunes**) o `mes`. `inicio` es `yyyy-MM-dd`. La serie es **continua**: los buckets sin solicitudes aparecen con `valor` 0.
 
 ```json
-// GET /dashboard/kpis
-{ "desde": "2026-09-03T00:00:00Z", "hasta": "2026-10-03T23:59:59Z",
+// GET /dashboard/kpis?desde=2026-09-04&hasta=2026-10-03&comparar=true
+{ "desde": "2026-09-04T00:00:00-05:00", "hasta": "2026-10-03T23:59:59-05:00",
   "registradas": 150, "pendientes": 45, "atendidas": 98,
-  "porcentajeResueltas": 70.5, "mttrHoras": 24.5, "vencidas": 7 }
+  "porcentajeResueltas": 70.5, "mttrHoras": 24.5, "vencidas": 7,
+  "resueltasEnPeriodo": 90, "cumplimientoSla": 82.2,
+  "anterior": { "desde": "2026-08-05T00:00:00-05:00", "hasta": "2026-09-03T23:59:59-05:00",
+                "registradas": 120, "pendientes": 30, "atendidas": 80, "porcentajeResueltas": 66.7,
+                "mttrHoras": 26.0, "vencidas": 9, "resueltasEnPeriodo": 75, "cumplimientoSla": 78.0 },
+  "variacion": { "registradas": 25.0, "pendientes": 50.0, "atendidas": 22.5, "mttrHoras": -5.8,
+                 "vencidas": -22.2, "resueltasEnPeriodo": 20.0 } }
 ```
-Definiciones exactas en RN-11. Los arreglos `[{nombre, valor}]` se diseñaron para consumirse directamente por Recharts/Chart.js. `porcentajeResueltas` ∈ [0,100] con un decimal; `mttrHoras` es `null` si no hay resueltas.
+- `desde`/`hasta` se devuelven con offset `-05:00` (inicio del primer día y último segundo del último día, hora de Lima).
+- `resueltasEnPeriodo`: solicitudes del periodo con `fecha_resolucion` informada. `cumplimientoSla` ∈ [0,100]: porcentaje de ellas con `fecha_resolucion <= fecha_limite_sla`; `null` si no hay resueltas.
+- `anterior` y `variacion` son `null` sin `comparar=true`. `anterior` es el periodo previo de **igual duración** que termina el día anterior a `desde` y trae los mismos campos. `variacion` es `(actual − anterior) / anterior × 100` para `registradas, pendientes, atendidas, mttrHoras, vencidas, resueltasEnPeriodo`, y `null` si el anterior es 0 o `null`.
+- Definiciones exactas en RN-11. Los arreglos `[{nombre, valor}]` se diseñaron para consumirse directamente por Recharts/Chart.js. `porcentajeResueltas` ∈ [0,100] con un decimal; `mttrHoras` es `null` si no hay resueltas.
 
 ---
 
@@ -282,6 +373,8 @@ Reglas: `nombre` único (409), ≤ 80; `tiempoSlaHoras` ≥ 1; `idArea` existent
 | `PUT /admin/usuarios/{id}` | D | Edita datos, rol y área | 200 |
 | `DELETE /admin/usuarios/{id}` | D | Baja lógica (no puede desactivarse a sí mismo) | 204 |
 | `PUT /admin/usuarios/{id}/reactivar` | D | Reactiva | 200 |
+| `GET /admin/usuarios/{id}/sesion` | D | Estado de la sesión del usuario | 200 |
+| `DELETE /admin/usuarios/{id}/sesion` | D | Cierre forzado de la sesión del usuario | 204 |
 | `GET /usuarios/tecnicos` | S, D | Técnicos activos (`?idArea=`); el supervisor solo ve **su** área | 200 |
 | `GET /roles` | D | Lista de roles | 200 |
 
@@ -291,6 +384,14 @@ Reglas: `nombre` único (409), ≤ 80; `tiempoSlaHoras` ≥ 1; `idArea` existent
 // Si rol es TECNICO o SUPERVISOR y falta idArea → 400.  Si rol es ESTUDIANTE y llega idArea → 400.
 ```
 Regla de seguridad: el último `ADMIN` activo no puede desactivarse ni cambiar de rol (409).
+
+**Sesión de un usuario (ADR-016).** `GET /admin/usuarios` incluye en cada elemento `sesionActiva` (boolean).
+```json
+// GET /admin/usuarios/22/sesion → 200  (sin sesión: { "activa": false, "inicio": null, "ultimoMovimiento": null, "navegador": null })
+{ "activa": true, "inicio": "2026-12-04T15:04:05Z", "ultimoMovimiento": "2026-12-04T15:20:11Z",
+  "navegador": "Chrome en Windows" }
+```
+`DELETE /admin/usuarios/22/sesion` revoca la sesión (motivo `cierre-forzado`) → **204**; **409** si el usuario no tiene sesión activa; **404** si el usuario no existe. El titular recibe 401 `sesion-revocada` en su siguiente petición y puede volver a iniciar sesión desde cualquier navegador.
 
 ---
 
@@ -311,7 +412,7 @@ Regla de seguridad: el último `ADMIN` activo no puede desactivarse ni cambiar d
 | Endpoint | P | ESTUDIANTE | TECNICO | SUPERVISOR | ADMIN |
 |:---|:-:|:-:|:-:|:-:|:-:|
 | `POST /auth/login`, `/registro` | ✓ | | | | |
-| `GET /auth/me`, `PUT /auth/cambiar-password` | | ✓ | ✓ | ✓ | ✓ |
+| `GET /auth/me`, `POST /auth/logout`, `PUT /auth/cambiar-password` | | ✓ | ✓ | ✓ | ✓ |
 | `POST /solicitudes` | | ✓ | ✓ | ✓ | ✓ |
 | `GET /solicitudes/mis-solicitudes` | | ✓ | ✓ | ✓ | ✓ |
 | `GET /solicitudes` (bandeja) | | — | ✓* asignadas | ✓* su área | ✓ |
@@ -320,11 +421,11 @@ Regla de seguridad: el último `ADMIN` activo no puede desactivarse ni cambiar d
 | `PUT …/iniciar-atencion`, `/resolver` | | — | ✓* asignado | — | ✓ |
 | `PUT …/cerrar` | | ✓* solicitante | ✓* solicitante | ✓* su área | ✓ |
 | `GET/POST …/comentarios` | | ✓* (público) | ✓* | ✓* | ✓ |
-| `GET /dashboard/*` | | — | ✓* propios | ✓* su área | ✓ |
+| `GET /dashboard/*` (incluye `tendencia`) | | — | ✓* propios | ✓* su área | ✓ |
 | `GET /areas`, `/categorias`, `/prioridades`, `/estados` | | ✓ | ✓ | ✓ | ✓ |
 | `POST/PUT/DELETE` en catálogos; `PUT /estados/{codigo}` | | — | — | — | ✓ |
 | `GET /usuarios/tecnicos` | | — | — | ✓* su área | ✓ |
-| `/admin/usuarios/**`, `GET /roles` | | — | — | — | ✓ |
+| `/admin/usuarios/**` (incluye `/{id}/sesion`), `GET /roles` | | — | — | — | ✓ |
 
 > **Nota:** el rol solicitante (`cerrar`) se determina por **propiedad** (`id_usuario_solicitante` = usuario del token), no por rol. Por eso un técnico que registró una solicitud puede cerrarla. Estas reglas están codificadas **una sola vez** en `AccessPolicy` (Arquitectura §7) y se prueban en la suite de autorización (Estrategia de pruebas §5.3).
 
@@ -336,6 +437,7 @@ Regla de seguridad: el último `ADMIN` activo no puede desactivarse ni cambiar d
 - Autorización en tres niveles: ruta autenticada → `@PreAuthorize` por rol → `AccessPolicy` por recurso.
 - Las respuestas nunca incluyen `passwordHash`, hashes de token ni rutas físicas de archivos.
 - El *rate limiting* protege `/auth/login` y `/auth/registro` (429).
+- Sesión única por cuenta con revocación inmediata y liberación por inactividad ([ADR-016](decisiones-arquitectura.md#adr-016--sesión-única-por-cuenta)); los eventos de sesión se registran en el log sin token ni contraseña.
 - Referencias a OWASP API Security Top 10 en [Seguridad §3](../03-calidad-y-operacion/seguridad-owasp.md#3-matriz-owasp-top-10-2021).
 
 ---
@@ -588,7 +690,8 @@ A fin de defender con solvencia las decisiones técnicas ante el docente o evalu
 
 | Endpoint(s) | Historia (US) | Spec |
 |:---|:---|:---|
-| `/auth/login` | US-01 | 01 |
+| `/auth/login`, `/auth/me` | US-01 | 01 |
+| `/auth/logout` | US-04 | 01 |
 | `/auth/registro` | US-02, US-03 | 01 |
 | `/auth/cambiar-password` | US-18 | 01 |
 | `POST /solicitudes` | US-05, US-06, US-07 | 02 |
@@ -598,4 +701,5 @@ A fin de defender con solvencia las decisiones técnicas ante el docente o evalu
 | `…/cerrar` | US-25 | 03 |
 | `…/comentarios` | US-27 | 03 |
 | `/dashboard/*` | US-12, US-13, US-14, US-28, US-29, US-30 | 04 |
+| `/admin/usuarios/{id}/sesion` | US-34 (cierre forzado, ADR-016) | 05 |
 | `/areas`, `/categorias`, `/prioridades`, `/estados`, `/admin/usuarios`, `/roles` | US-15…US-17, US-31…US-34 | 05 |

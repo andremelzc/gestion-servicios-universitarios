@@ -29,7 +29,7 @@
 .acciones-solicitud__boton--primaria {
   border-color: var(--color-primary, #1d4ed8);
   background: var(--color-primary, #1d4ed8);
-  color: #ffffff;
+  color: var(--color-surface, #ffffff);
 }
 
 /* Destructiva: borde grueso, texto en negrita y símbolo ⊗; no depende solo del color. */

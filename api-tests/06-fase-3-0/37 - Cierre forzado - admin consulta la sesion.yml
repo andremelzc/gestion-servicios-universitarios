@@ -1,0 +1,30 @@
+info:
+  name: Cierre forzado - admin consulta la sesion
+  type: http
+  seq: 37
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/admin/usuarios/{{tokenE3Id}}/sesion"
+  auth:
+    type: bearer
+    token: "{{tokenAdmin}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const b = res.getBody();
+        test("200 con sesion activa, inicio, ultimoMovimiento y navegador", function () {
+          expect(res.getStatus()).to.equal(200);
+          expect(b.activa).to.equal(true);
+          expect(b.inicio).to.be.a("string");
+          expect(b.ultimoMovimiento).to.be.a("string");
+          expect(b.navegador).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

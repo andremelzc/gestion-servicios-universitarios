@@ -6,6 +6,9 @@ import './ChartCard.css';
  * Contenedor accesible de un gráfico: título, gráfico como imagen con resumen,
  * leyenda con valores y alternativa en tabla ("Ver datos"). UX §8, CA-13.
  * `items`: [{ nombre, valor, color }]; `children`: el gráfico (SVG) en sí.
+ * `ocultarLeyenda`: series largas (tendencia), donde la tabla de "Ver datos" cubre el detalle.
+ * `onItemClick(item)`: cada elemento de la leyenda pasa a ser un botón (alternativa por teclado al
+ * clic en las barras); `etiquetaItem(item)` redacta su nombre accesible.
  */
 export default function ChartCard({
   titulo,
@@ -14,6 +17,9 @@ export default function ChartCard({
   etiquetaValor = 'Solicitudes',
   mostrarPorcentaje = false,
   nivelTitulo = 3,
+  ocultarLeyenda = false,
+  onItemClick,
+  etiquetaItem = (d) => `Ver solicitudes: ${d.nombre}`,
   children,
 }) {
   const tituloId = useId();
@@ -44,20 +50,42 @@ export default function ChartCard({
           <div className="chart-card__grafico" role="img" aria-label={resumen}>
             {children}
           </div>
-          <ul className="chart-card__leyenda" aria-label={`Leyenda: ${titulo}`}>
-            {datos.map((d, i) => (
-              <li key={`${i}-${d.nombre}`} className="chart-card__leyenda-item">
-                <svg className="chart-card__muestra" width="12" height="12" aria-hidden="true">
-                  <rect width="12" height="12" rx="2" fill={d.color} />
-                </svg>
-                <span>{d.nombre}</span>
-                <span className="chart-card__valor">
-                  {formatValor(d.valor)}
-                  {mostrarPorcentaje ? ` (${formatPorcentaje(porcentaje(d.valor, total))})` : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {ocultarLeyenda ? null : (
+            <ul className="chart-card__leyenda" aria-label={`Leyenda: ${titulo}`}>
+              {datos.map((d, i) => {
+                const contenido = (
+                  <>
+                    <svg className="chart-card__muestra" width="12" height="12" aria-hidden="true">
+                      <rect width="12" height="12" rx="2" fill={d.color} />
+                    </svg>
+                    <span>{d.nombre}</span>
+                    <span className="chart-card__valor">
+                      {formatValor(d.valor)}
+                      {mostrarPorcentaje
+                        ? ` (${formatPorcentaje(porcentaje(d.valor, total))})`
+                        : ''}
+                    </span>
+                  </>
+                );
+                return (
+                  <li key={`${i}-${d.nombre}`} className="chart-card__leyenda-item">
+                    {onItemClick ? (
+                      <button
+                        type="button"
+                        className="chart-card__leyenda-boton"
+                        aria-label={etiquetaItem(d)}
+                        onClick={() => onItemClick(d)}
+                      >
+                        {contenido}
+                      </button>
+                    ) : (
+                      contenido
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <button
             type="button"
             className="chart-card__boton"

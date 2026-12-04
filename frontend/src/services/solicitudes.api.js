@@ -7,7 +7,10 @@ const TAMANO_PAGINA = 20;
 
 /**
  * Arma la query string de `GET /solicitudes`. Omite lo vacío; `estados` se repite por código
- * (`estado=A&estado=B`) y `vencidas` solo viaja cuando es verdadero.
+ * (`estado=A&estado=B`) y `vencidas` y `porVencer` solo viajan cuando son verdaderos. Las fechas
+ * son `yyyy-MM-dd` inclusivas en hora de Lima (ADR-015): `desde`/`hasta` filtran por fecha de
+ * registro y `resueltaDesde/Hasta`, `cerradaDesde/Hasta` y `limiteDesde/Hasta` por las otras.
+ * `sort` es `campo,asc|desc`.
  */
 export function construirConsulta({
   estados = [],
@@ -15,17 +18,42 @@ export function construirConsulta({
   idCategoria,
   idTecnico,
   q,
+  desde,
+  hasta,
+  resueltaDesde,
+  resueltaHasta,
+  cerradaDesde,
+  cerradaHasta,
+  limiteDesde,
+  limiteHasta,
   vencidas,
+  porVencer,
+  sort,
   page = 0,
   size = TAMANO_PAGINA,
 } = {}) {
   const params = new URLSearchParams();
   estados.forEach((estado) => params.append('estado', estado));
-  const simples = { idPrioridad, idCategoria, idTecnico, q: q?.trim() };
+  const simples = {
+    idPrioridad,
+    idCategoria,
+    idTecnico,
+    q: q?.trim(),
+    desde,
+    hasta,
+    resueltaDesde,
+    resueltaHasta,
+    cerradaDesde,
+    cerradaHasta,
+    limiteDesde,
+    limiteHasta,
+    sort,
+  };
   Object.entries(simples).forEach(([clave, valor]) => {
     if (valor !== undefined && valor !== null && valor !== '') params.set(clave, valor);
   });
   if (vencidas) params.set('vencidas', 'true');
+  if (porVencer) params.set('porVencer', 'true');
   if (page > 0) params.set('page', page);
   if (size !== TAMANO_PAGINA) params.set('size', size);
   return params.toString();

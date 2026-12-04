@@ -6,6 +6,9 @@ import edu.universidad.servicios.auth.dto.LoginRequest;
 import edu.universidad.servicios.auth.dto.RegistroRequest;
 import edu.universidad.servicios.auth.exception.PasswordActualIncorrectaException;
 import edu.universidad.servicios.auth.security.JwtService;
+import edu.universidad.servicios.auth.sesion.DatosCliente;
+import edu.universidad.servicios.auth.sesion.MotivosRevocacion;
+import edu.universidad.servicios.auth.sesion.SesionService;
 import edu.universidad.servicios.common.exception.RecursoEnConflictoException;
 import edu.universidad.servicios.usuario.domain.Rol;
 import edu.universidad.servicios.usuario.domain.Usuario;
@@ -31,6 +34,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final PasswordEncoder passwordEncoder;
+    private final SesionService sesionService;
 
     /** Nombre del rol forzado en registro público (RN-04). */
     private static final String ROL_ESTUDIANTE = "ROLE_ESTUDIANTE";
@@ -40,7 +44,7 @@ public class AuthService {
      * Algoritmo del plan §1.3: mensaje único ante cualquier fallo
      * (prevención de enumeración de cuentas).
      */
-    public AuthResponse login(LoginRequest request) {
+    public AuthResponse login(LoginRequest request, DatosCliente cliente) {
         // 1. Spring Security AuthenticationManager verificará la contraseña con BCrypt
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.getCorreo(), request.getPassword())
@@ -50,13 +54,15 @@ public class AuthService {
         Usuario usuario = usuarioRepository.findByCorreo(request.getCorreo())
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado post-autenticación"));
 
+        // 3. Sesión única (ADR-016): puede lanzar SesionActivaException (409); no se emite token
+        String jti = sesionService.iniciar(usuario, request.getIdDispositivo(), cliente);
+
         // TODO: En un issue futuro de seguridad (US-20), resetear intentos fallidos aquí.
 
         usuario.setUltimoAcceso(LocalDateTime.now());
         usuarioRepository.save(usuario);
 
-        // 3. Generar token
-        String jwtToken = jwtService.generateToken(usuario);
+        String jwtToken = jwtService.generateToken(usuario, jti);
 
         return buildAuthResponse(usuario, jwtToken);
     }
@@ -74,7 +80,7 @@ public class AuthService {
      * </ol>
      */
     @Transactional
-    public AuthResponse registrar(RegistroRequest request) {
+    public AuthResponse registrar(RegistroRequest request, DatosCliente cliente) {
         // 1. Normalizar correo a minúsculas (RN-02)
         String correoNormalizado = request.getCorreo().trim().toLowerCase();
 
@@ -109,9 +115,15 @@ public class AuthService {
         log.info("Nuevo estudiante registrado: correo={}, código={}", correoNormalizado, request.getCodigoInstitucional());
 
         // 5. Auto-login: generar JWT y devolver misma respuesta que login (CA-4)
-        String jwtToken = jwtService.generateToken(usuario);
+        String jti = sesionService.iniciar(usuario, request.getIdDispositivo(), cliente);
+        String jwtToken = jwtService.generateToken(usuario, jti);
 
         return buildAuthResponse(usuario, jwtToken);
+    }
+
+    /** Cierra la sesión del token (POST /auth/logout). */
+    public void logout(String jti) {
+        sesionService.revocar(jti, MotivosRevocacion.LOGOUT);
     }
 
     /**
@@ -135,6 +147,7 @@ public class AuthService {
 
         usuario.setPasswordHash(passwordEncoder.encode(request.nuevaPassword()));
         usuarioRepository.save(usuario);
+        sesionService.revocarDeUsuario(usuario.getId(), MotivosRevocacion.CAMBIO_PASSWORD, null);
         String correoSeguroLog = correo == null ? null : correo
                 .replace('\r', ' ')
                 .replace('\n', ' ')
@@ -154,8 +167,15 @@ public class AuthService {
                 .correo(usuario.getCorreo())
                 .rol(rol)
                 .idArea(idArea)
-                .usuario(new AuthResponse.UsuarioSesion(usuario.getId(), usuario.getNombre(),
-                        usuario.getApellido(), usuario.getCorreo(), rol.replaceFirst("^ROLE_", ""), idArea))
+                .usuario(perfil(usuario))
                 .build();
+    }
+
+    /** Perfil de sesión (mismo objeto {@code usuario} que devuelve el login). */
+    public AuthResponse.UsuarioSesion perfil(Usuario usuario) {
+        Integer idArea = usuario.getArea() != null ? usuario.getArea().getId() : null;
+        return new AuthResponse.UsuarioSesion(usuario.getId(), usuario.getNombre(),
+                usuario.getApellido(), usuario.getCorreo(),
+                usuario.getRol().getNombre().replaceFirst("^ROLE_", ""), idArea);
     }
 }

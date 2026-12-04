@@ -1,5 +1,6 @@
 package edu.universidad.servicios.solicitud;
 
+import edu.universidad.servicios.config.TokenTestSupport;
 import edu.universidad.servicios.auth.security.JwtService;
 import edu.universidad.servicios.builder.UsuarioTestBuilder;
 import edu.universidad.servicios.config.AbstractIntegrationTest;
@@ -61,6 +62,8 @@ class GestionAutorizacionIT extends AbstractIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtService jwtService;
+    @Autowired
+    private edu.universidad.servicios.auth.sesion.SesionService sesiones;
     @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private RolRepository rolRepository;
     @Autowired private AreaRepository areaRepository;
@@ -171,7 +174,7 @@ class GestionAutorizacionIT extends AbstractIntegrationTest {
         long historialAntes = historialRepository.count();
 
         var resultado = mockMvc.perform(peticion(accion)
-                        .header("Authorization", "Bearer " + jwtService.generateToken(actores.get(actor))))
+                        .header("Authorization", "Bearer " + TokenTestSupport.token(jwtService, sesiones, actores.get(actor))))
                 .andExpect(status().is(esperado));
 
         if (esperado >= 400) {

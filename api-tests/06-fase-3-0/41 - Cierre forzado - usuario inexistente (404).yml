@@ -1,0 +1,23 @@
+info:
+  name: Cierre forzado - usuario inexistente (404)
+  type: http
+  seq: 41
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/v1/admin/usuarios/999999999/sesion"
+  auth:
+    type: bearer
+    token: "{{tokenAdmin}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("404", function () { expect(res.getStatus()).to.equal(404); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

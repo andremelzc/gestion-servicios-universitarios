@@ -1,5 +1,6 @@
 package edu.universidad.servicios.auth;
 
+import edu.universidad.servicios.config.TokenTestSupport;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -50,6 +51,8 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
 
     @Autowired
     private JwtService jwtService;
+    @Autowired
+    private edu.universidad.servicios.auth.sesion.SesionService sesiones;
 
     @Autowired
     private UsuarioRepository usuarioRepository;
@@ -62,6 +65,9 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private edu.universidad.servicios.auth.sesion.SesionUsuarioRepository sesionRepository;
 
     @Value("${app.jwt.secret}")
     private String jwtSecret;
@@ -98,6 +104,7 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        sesionRepository.deleteAll();
         usuarioRepository.deleteAll();
 
         Rol rolAdmin = obtenerOCrearRol("ADMIN");
@@ -233,7 +240,7 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
         "[TC-006] Recurso protegido con token manipulado retorna error 4xx"
     )
     void testRecursoProtegidoTokenManipulado() throws Exception {
-        String tokenValido = jwtService.generateToken(estudianteUser);
+        String tokenValido = TokenTestSupport.token(jwtService, sesiones, estudianteUser);
         String tokenManipulado = tokenValido + "tampered";
 
         mockMvc
@@ -278,7 +285,7 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
         "[TC-027] Usuario desactivado con token vigente es rechazado en la siguiente petición"
     )
     void testUsuarioDesactivadoRechazado() throws Exception {
-        String token = jwtService.generateToken(inactivoUser);
+        String token = TokenTestSupport.token(jwtService, sesiones, inactivoUser);
 
         mockMvc
             .perform(
@@ -314,8 +321,8 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
             .readTree(respuesta)
             .get("token")
             .asText();
-        String tokenAdmin = jwtService.generateToken(adminUser);
-        String tokenOtroUsuario = jwtService.generateToken(tecnicoUser);
+        String tokenAdmin = TokenTestSupport.token(jwtService, sesiones, adminUser);
+        String tokenOtroUsuario = TokenTestSupport.token(jwtService, sesiones, tecnicoUser);
         Long idEstudiante = estudianteUser.getId();
 
         mockMvc
@@ -378,7 +385,7 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
         "[TC-027 / RBAC] Endpoint de administración permite acceso a rol ADMIN"
     )
     void testAdminEndpointPermiteAdmin() throws Exception {
-        String token = jwtService.generateToken(adminUser);
+        String token = TokenTestSupport.token(jwtService, sesiones, adminUser);
 
         mockMvc
             .perform(
@@ -395,7 +402,7 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
         "[TC-027 / RBAC] Endpoint de administración rechaza a rol SUPERVISOR con 403 Forbidden"
     )
     void testAdminEndpointRechazaSupervisor() throws Exception {
-        String token = jwtService.generateToken(supervisorUser);
+        String token = TokenTestSupport.token(jwtService, sesiones, supervisorUser);
 
         mockMvc
             .perform(
@@ -412,7 +419,7 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
         "[TC-027 / RBAC] Endpoint de administración rechaza a rol TECNICO con 403 Forbidden"
     )
     void testAdminEndpointRechazaTecnico() throws Exception {
-        String token = jwtService.generateToken(tecnicoUser);
+        String token = TokenTestSupport.token(jwtService, sesiones, tecnicoUser);
 
         mockMvc
             .perform(
@@ -429,7 +436,7 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
         "[TC-027 / RBAC] Endpoint de administración rechaza a rol ESTUDIANTE con 403 Forbidden"
     )
     void testAdminEndpointRechazaEstudiante() throws Exception {
-        String token = jwtService.generateToken(estudianteUser);
+        String token = TokenTestSupport.token(jwtService, sesiones, estudianteUser);
 
         mockMvc
             .perform(
@@ -446,8 +453,8 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
         "[TC-027 / RBAC] Recurso protegido común permite acceso a cualquier rol autenticado"
     )
     void testRecursoProtegidoPermiteCualquierRolAutenticado() throws Exception {
-        String tokenEstudiante = jwtService.generateToken(estudianteUser);
-        String tokenTecnico = jwtService.generateToken(tecnicoUser);
+        String tokenEstudiante = TokenTestSupport.token(jwtService, sesiones, estudianteUser);
+        String tokenTecnico = TokenTestSupport.token(jwtService, sesiones, tecnicoUser);
 
         mockMvc
             .perform(
@@ -473,7 +480,7 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
         "[CA-14 / AUTH-12] Cambiar password exitoso permite login con la nueva contraseña e invalida la anterior"
     )
     void testCambiarPasswordExitosoYLoginConNuevaClave() throws Exception {
-        String token = jwtService.generateToken(estudianteUser);
+        String token = TokenTestSupport.token(jwtService, sesiones, estudianteUser);
 
         String cambiarBody = """
         {
@@ -527,7 +534,7 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
         "[CA-14 / AUTH-12] Cambiar password con contraseña actual errónea retorna 400 Bad Request con ProblemDetail"
     )
     void testCambiarPasswordActualErroneaRetorna400() throws Exception {
-        String token = jwtService.generateToken(estudianteUser);
+        String token = TokenTestSupport.token(jwtService, sesiones, estudianteUser);
 
         String cambiarBody = """
         {
@@ -568,6 +575,6 @@ class AuthAuthorizationIT extends AbstractIntegrationTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(cambiarBody)
             )
-            .andExpect(status().isForbidden());
+            .andExpect(status().isUnauthorized());
     }
 }

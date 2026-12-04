@@ -1,5 +1,8 @@
 package edu.universidad.servicios.usuario.service;
 
+import edu.universidad.servicios.auth.sesion.MotivosRevocacion;
+import edu.universidad.servicios.auth.sesion.SesionService;
+import edu.universidad.servicios.common.exception.RecursoEnConflictoException;
 import edu.universidad.servicios.usuario.domain.*;
 import edu.universidad.servicios.usuario.dto.*;
 import edu.universidad.servicios.usuario.repository.*;
@@ -29,6 +32,7 @@ public class AdminUsuarioService {
     private final RolRepository roles;
     private final AreaRepository areas;
     private final PasswordEncoder passwords;
+    private final SesionService sesiones;
 
     public record Pagina<T>(List<T> content, int page, int size, long totalElements, int totalPages) {}
 
@@ -49,12 +53,31 @@ public class AdminUsuarioService {
             return cb.and(condiciones.toArray(jakarta.persistence.criteria.Predicate[]::new));
         };
         var resultado = usuarios.findAll(filtro, PageRequest.of(page, size, Sort.by("id")));
-        return new Pagina<>(resultado.map(UsuarioAdminResponse::from).getContent(), page, size, resultado.getTotalElements(), resultado.getTotalPages());
+        var activas = sesiones.conSesionVigente(resultado.getContent().stream().map(Usuario::getId).toList());
+        var contenido = resultado.getContent().stream()
+            .map(u -> UsuarioAdminResponse.from(u, activas.contains(u.getId()))).toList();
+        return new Pagina<>(contenido, page, size, resultado.getTotalElements(), resultado.getTotalPages());
     }
 
     @Transactional(readOnly = true)
     public UsuarioAdminResponse obtener(Long id) {
-        return UsuarioAdminResponse.from(usuarios.findById(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Usuario no encontrado")));
+        Usuario u = usuarios.findById(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+        return UsuarioAdminResponse.from(u, sesiones.conSesionVigente(List.of(id)).contains(id));
+    }
+
+    @Transactional(readOnly = true)
+    public SesionAdminResponse consultarSesion(Long id) {
+        if (!usuarios.existsById(id)) throw error(HttpStatus.NOT_FOUND, "Usuario no encontrado");
+        return sesiones.vigenteDe(id)
+            .map(s -> new SesionAdminResponse(true, SesionService.aInstante(s.getFechaCreacion()),
+                SesionService.aInstante(s.getUltimoMovimiento()), s.getNavegador()))
+            .orElseGet(SesionAdminResponse::sinSesion);
+    }
+
+    public void cerrarSesion(Long id, Long actor) {
+        if (!usuarios.existsById(id)) throw error(HttpStatus.NOT_FOUND, "Usuario no encontrado");
+        if (!sesiones.revocarDeUsuario(id, MotivosRevocacion.CIERRE_FORZADO, actor))
+            throw new RecursoEnConflictoException("El usuario no tiene una sesión activa");
     }
 
     public UsuarioAdminResponse crear(@NotNull @Valid UsuarioCrearRequest datos, Long actor) {
@@ -80,7 +103,7 @@ public class AdminUsuarioService {
         aplicar(u, datos);
         guardar(u);
         auditar("edicion", actor, id, !anterior.equals(codigoRol(u)));
-        return UsuarioAdminResponse.from(u);
+        return UsuarioAdminResponse.from(u, sesiones.conSesionVigente(List.of(id)).contains(id));
     }
 
     public void desactivar(Long id, Long actor) {
@@ -91,6 +114,7 @@ public class AdminUsuarioService {
         if (cambio && codigoRol(u).equals("ADMIN")) protegerUltimoAdmin();
         u.setActivo(false);
         guardar(u);
+        sesiones.revocarDeUsuario(id, MotivosRevocacion.DESACTIVACION, actor);
         auditar("baja", actor, id, cambio);
     }
 

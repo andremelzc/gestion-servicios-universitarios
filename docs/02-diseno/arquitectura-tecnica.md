@@ -322,9 +322,12 @@ Todas las respuestas de error usan **RFC 7807 (`application/problem+json`)** con
 |:---|:---:|:---|
 | `MethodArgumentNotValidException`, `ConstraintViolationException`, JSON ilegible | 400 | `validacion` |
 | `BadCredentialsException`, token ausente/ inválido/expirado | 401 | `no-autenticado` |
+| Token de una sesión inactiva por 30 min ([ADR-016](decisiones-arquitectura.md#adr-016--sesión-única-por-cuenta)) | 401 | `sesion-expirada` (propiedad `codigo`) |
+| Token de una sesión cerrada, reemplazada o cerrada por un administrador | 401 | `sesion-revocada` (propiedad `codigo`) |
 | `AccessDeniedException` | 403 | `prohibido` |
 | `RecursoNoEncontradoException` (incluye fuera de alcance) | 404 | `no-encontrado` |
 | `TransicionInvalidaException`, conflicto de unicidad | 409 | `conflicto` |
+| `SesionActivaException` (login con otra sesión viva) | 409 | `sesion-activa` (propiedades `codigo`, `inicioSesion`, `navegador`) |
 | `MaxUploadSizeExceededException` | 413 | `archivo-demasiado-grande` |
 | Tipo de archivo no permitido | 415 | `tipo-no-soportado` |
 | Rate limit excedido | 429 | `demasiadas-peticiones` |

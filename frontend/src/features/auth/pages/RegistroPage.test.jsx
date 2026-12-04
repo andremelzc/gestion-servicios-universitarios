@@ -156,6 +156,7 @@ describe('RegistroPage (AUTH-17 · CA-5, CA-8)', () => {
       apellido: 'Pérez',
       correo: 'juan@universidad.edu',
       password: 'Password123',
+      idDispositivo: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
 
     const sesion = JSON.parse(localStorage.getItem(STORAGE_KEY));

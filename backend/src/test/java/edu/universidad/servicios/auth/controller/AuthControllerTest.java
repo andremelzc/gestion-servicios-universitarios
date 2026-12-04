@@ -57,7 +57,7 @@ class AuthControllerTest {
                 .rol("ROLE_ESTUDIANTE")
                 .build();
 
-        when(authService.login(any(LoginRequest.class))).thenReturn(response);
+        when(authService.login(any(LoginRequest.class), any(edu.universidad.servicios.auth.sesion.DatosCliente.class))).thenReturn(response);
 
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -85,7 +85,7 @@ class AuthControllerTest {
                 .rol("ROLE_ESTUDIANTE")
                 .build();
 
-        when(authService.registrar(any(RegistroRequest.class))).thenReturn(response);
+        when(authService.registrar(any(RegistroRequest.class), any(edu.universidad.servicios.auth.sesion.DatosCliente.class))).thenReturn(response);
 
         mockMvc.perform(post("/api/v1/auth/registro")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -106,7 +106,7 @@ class AuthControllerTest {
                                 """))
                 .andExpect(status().isBadRequest());
 
-        verify(authService, never()).registrar(any(RegistroRequest.class));
+        verify(authService, never()).registrar(any(RegistroRequest.class), any());
     }
 
     @Test
@@ -121,7 +121,7 @@ class AuthControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errores.rol").value("Campo no permitido en esta petición"));
 
-        verify(authService, never()).registrar(any(RegistroRequest.class));
+        verify(authService, never()).registrar(any(RegistroRequest.class), any());
     }
 
     @Test

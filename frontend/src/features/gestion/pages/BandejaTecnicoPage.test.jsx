@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { seleccionar } from '../../../test/seleccionar.js';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -328,5 +329,80 @@ describe('BandejaTecnicoPage', () => {
     await waitFor(() => expect(consultas.some((c) => c.get('page') === '1')).toBe(true));
     expect(await screen.findByText('SOL-2026-0300')).toBeInTheDocument();
     expect(consultas[consultas.length - 1].has('page')).toBe(false);
+  });
+});
+
+// #431: filtros equivalentes a los del supervisor, en la URL.
+describe('BandejaTecnicoPage · filtros (#431)', () => {
+  let ubicacion;
+  function Sonda() {
+    ubicacion = useLocation();
+    return null;
+  }
+  const renderConUrl = (url = '/bandeja') =>
+    render(
+      <MemoryRouter initialEntries={[url]}>
+        <Sonda />
+        <BandejaTecnicoPage />
+      </MemoryRouter>,
+    );
+  const ultima = (consultas) => consultas[consultas.length - 1];
+
+  it('filtra por periodo, urgencia y prioridad, y los escribe en la URL', async () => {
+    const { consultas } = bandejaConEstado();
+    renderConUrl();
+    await screen.findByRole('list', { name: 'Solicitudes asignadas' });
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Última semana' }));
+    await seleccionar(userEvent, screen.getByLabelText('Urgencia'), 'Por vencer');
+    await seleccionar(userEvent, await screen.findByLabelText('Prioridad'), 'Alta');
+
+    await waitFor(() => expect(ultima(consultas).get('idPrioridad')).toBe('3'));
+    expect(ultima(consultas).get('porVencer')).toBe('true');
+    expect(ultima(consultas).get('desde')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(ubicacion.search).toContain('periodo=semana');
+    expect(
+      screen.getByRole('button', { name: 'Quitar filtro Urgencia: Por vencer' }),
+    ).toBeVisible();
+    expect(screen.queryByLabelText('Técnico')).not.toBeInTheDocument();
+  });
+
+  it('ordena por vencimiento y conserva los filtros al cambiar de pestaña', async () => {
+    const { consultas } = bandejaConEstado();
+    renderConUrl('/bandeja?urgencia=vencidas');
+    await screen.findByRole('list', { name: 'Solicitudes asignadas' });
+
+    await seleccionar(
+      userEvent,
+      screen.getByRole('combobox', { name: /Ordenar por/ }),
+      'Vencimiento: más próximos primero',
+    );
+    await waitFor(() => expect(ultima(consultas).get('sort')).toBe('fechaLimiteSla,asc'));
+
+    await userEvent.click(screen.getByRole('tab', { name: 'En curso' }));
+    await waitFor(() => expect(ultima(consultas).getAll('estado')).toEqual(['EN_ATENCION']));
+    expect(ultima(consultas).get('vencidas')).toBe('true');
+    expect(ultima(consultas).get('sort')).toBe('fechaLimiteSla,asc');
+  });
+
+  it('llegar con estado=EN_ATENCION abre la pestaña "En curso"', async () => {
+    const { consultas } = bandejaConEstado();
+    renderConUrl('/bandeja?estado=EN_ATENCION&periodo=mes');
+    await screen.findByRole('list', { name: 'Solicitudes asignadas' });
+
+    expect(consultas[0].getAll('estado')).toEqual(['EN_ATENCION']);
+    expect(screen.getByRole('tab', { name: 'En curso' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('"Limpiar" quita los filtros activos', async () => {
+    const { consultas } = bandejaConEstado();
+    renderConUrl('/bandeja?urgencia=vencidas&idPrioridad=3');
+    await screen.findByRole('list', { name: 'Solicitudes asignadas' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Limpiar todos los filtros' }));
+
+    await waitFor(() => expect(ultima(consultas).has('vencidas')).toBe(false));
+    expect(ultima(consultas).has('idPrioridad')).toBe(false);
+    expect(ubicacion.search).toBe('');
   });
 });

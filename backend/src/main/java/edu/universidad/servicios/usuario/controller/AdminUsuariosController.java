@@ -48,6 +48,15 @@ public class AdminUsuariosController {
         servicio.desactivar(id, actor.getUsuario().getId());
     }
 
+    @GetMapping("/{id}/sesion")
+    public SesionAdminResponse sesion(@PathVariable Long id) { return servicio.consultarSesion(id); }
+
+    @DeleteMapping("/{id}/sesion")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cerrarSesion(@PathVariable Long id, @AuthenticationPrincipal UsuarioDetails actor) {
+        servicio.cerrarSesion(id, actor.getUsuario().getId());
+    }
+
     @PutMapping("/{id}/reactivar")
     public UsuarioAdminResponse reactivar(@PathVariable Long id, @AuthenticationPrincipal UsuarioDetails actor) {
         return servicio.reactivar(id, actor.getUsuario().getId());

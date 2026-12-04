@@ -1,5 +1,6 @@
 package edu.universidad.servicios.solicitud.service;
 
+import edu.universidad.servicios.common.ZonaHoraria;
 import edu.universidad.servicios.common.validation.PaginacionValidator;
 import edu.universidad.servicios.solicitud.domain.EvidenciaArchivo;
 import edu.universidad.servicios.solicitud.domain.Solicitud;
@@ -65,14 +66,7 @@ public class SolicitudConsultaService {
      */
     public Page<SolicitudResumenResponse> listarBandeja(
             Usuario usuario,
-            List<String> estados,
-            Integer idPrioridad,
-            Integer idCategoria,
-            Long idTecnico,
-            String q,
-            java.time.LocalDateTime desde,
-            java.time.LocalDateTime hasta,
-            Boolean vencidas,
+            BandejaFiltros f,
             Pageable pageable
     ) {
         if (usuario == null || usuario.getId() == null) {
@@ -99,19 +93,24 @@ public class SolicitudConsultaService {
         }
 
         Pageable sanitizedPageable = sanitizarPageable(pageable);
-        Specification<Solicitud> spec = SolicitudSpecification.paraBandeja(
+        // Valida todos los rangos antes de consultar (400 si desde > hasta)
+        SolicitudSpecification.CriteriosBandeja criterios = new SolicitudSpecification.CriteriosBandeja(
                 scopeTecnicoId,
                 scopeAreaId,
-                estados,
-                idPrioridad,
-                idCategoria,
-                idTecnico,
-                q,
-                desde,
-                hasta,
-                vencidas,
+                f.estados(),
+                f.idPrioridad(),
+                f.idCategoria(),
+                f.idTecnico(),
+                f.q(),
+                ZonaHoraria.rango(f.desde(), f.hasta()),
+                ZonaHoraria.rango(f.resueltaDesde(), f.resueltaHasta()),
+                ZonaHoraria.rango(f.cerradaDesde(), f.cerradaHasta()),
+                ZonaHoraria.rango(f.limiteDesde(), f.limiteHasta()),
+                f.vencidas(),
+                f.porVencer(),
                 java.time.LocalDateTime.now(clock)
         );
+        Specification<Solicitud> spec = SolicitudSpecification.paraBandeja(criterios);
 
         return solicitudRepository.findAll(spec, sanitizedPageable)
                 .map(s -> SolicitudResumenResponse.de(s, clock));
@@ -123,6 +122,8 @@ public class SolicitudConsultaService {
      * @param usuario  Usuario solicitante autenticado.
      * @param estado   Filtro opcional por código de estado (ej: "REGISTRADA", "CERRADA").
      * @param q        Búsqueda por texto en código, título o descripción.
+     * @param desde    Día inicial de registro (Lima, inclusivo, ADR-015).
+     * @param hasta    Día final de registro (Lima, inclusivo, ADR-015).
      * @param pageable Parámetros de paginación y ordenamiento.
      * @return Página de {@link SolicitudResumenResponse}.
      */
@@ -130,6 +131,10 @@ public class SolicitudConsultaService {
             Usuario usuario,
             String estado,
             String q,
+            java.time.LocalDate desde,
+            java.time.LocalDate hasta,
+            Integer idCategoria,
+            Integer idPrioridad,
             Pageable pageable
     ) {
         if (usuario == null || usuario.getId() == null) {
@@ -137,14 +142,15 @@ public class SolicitudConsultaService {
         }
 
         Pageable sanitizedPageable = sanitizarPageable(pageable);
+        ZonaHoraria.RangoUtc rango = ZonaHoraria.rango(desde, hasta);
         Specification<Solicitud> spec = SolicitudSpecification.conFiltros(
                 usuario.getId(),
                 estado,
-                null,
-                null,
+                idCategoria,
+                idPrioridad,
                 q,
-                null,
-                null
+                rango.desde(),
+                rango.hastaExclusivo()
         );
 
         return solicitudRepository.findAll(spec, sanitizedPageable)

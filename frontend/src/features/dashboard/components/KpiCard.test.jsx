@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import KpiCard from './KpiCard.jsx';
 
@@ -29,11 +29,18 @@ describe('KpiCard', () => {
     expect(grupo).not.toHaveTextContent('NaN');
   });
 
-  it('[US-12 CA-11] anuncia "Sin datos" a lectores de pantalla cuando no hay valor', () => {
+  it('[AUD-14] sin valor muestra "—" y lo explica con texto visible, igual en todas las tarjetas', () => {
     render(<KpiCard titulo="MTTR" valor={undefined} unidad="h" />);
 
-    expect(screen.getByText('Sin datos')).toBeInTheDocument();
+    expect(screen.getByText('Sin datos en el periodo.')).toBeVisible();
     expect(screen.getByText('—')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('[AUD-14] una descripción propia sustituye al texto genérico de "sin datos"', () => {
+    render(<KpiCard titulo="MTTR" valor={null} descripcion="Aún no hay resueltas." />);
+
+    expect(screen.getByText('Aún no hay resueltas.')).toBeVisible();
+    expect(screen.queryByText('Sin datos en el periodo.')).toBeNull();
   });
 
   it('[US-12 CA-11] no muestra la unidad cuando no hay valor', () => {
@@ -86,5 +93,58 @@ describe('KpiCard', () => {
     const lee = (ruta) => readFileSync(resolve(process.cwd(), ruta), 'utf8');
     expect(lee('src/styles/base.css')).toMatch(/\.sr-only\s*{/);
     expect(lee('src/features/dashboard/components/KpiCard.css')).not.toMatch(/\.sr-only/);
+  });
+
+  describe('comparación con el periodo anterior (#432)', () => {
+    it('muestra la variación con signo, flecha y el valor anterior, y la lee completa', () => {
+      render(
+        <KpiCard titulo="Registradas" valor={150} comparando variacion={12.5} anterior={120} />,
+      );
+
+      const grupo = screen.getByRole('group', { name: 'Registradas' });
+      expect(within(grupo).getByText('+12.5 %')).toBeVisible();
+      expect(within(grupo).getByText('Aumentó 12.5 %')).toHaveClass('sr-only');
+      expect(within(grupo).getByText('Periodo anterior: 120')).toBeVisible();
+    });
+
+    it('la mejora depende de si bajar es bueno (pendientes, vencidas, tiempo de resolución)', () => {
+      const { container, rerender } = render(
+        <KpiCard
+          titulo="Vencidas"
+          valor={3}
+          comparando
+          variacion={-40}
+          anterior={5}
+          mejoraAlBajar
+        />,
+      );
+      expect(container.querySelector('.kpi-card__comparacion--buena')).not.toBeNull();
+      expect(screen.getByText('-40 %')).toBeVisible();
+
+      rerender(
+        <KpiCard
+          titulo="Vencidas"
+          valor={8}
+          comparando
+          variacion={60}
+          anterior={5}
+          mejoraAlBajar
+        />,
+      );
+      expect(container.querySelector('.kpi-card__comparacion--mala')).not.toBeNull();
+    });
+
+    it('sin variación calculable o sin dato anterior lo dice en texto', () => {
+      render(<KpiCard titulo="MTTR" valor={5} comparando variacion={null} anterior={null} />);
+
+      expect(screen.getByText('Sin dato del periodo anterior')).toBeVisible();
+      expect(screen.queryByText(/%/)).toBeNull();
+    });
+
+    it('sin comparar no muestra nada de comparación', () => {
+      render(<KpiCard titulo="Registradas" valor={150} variacion={12.5} anterior={120} />);
+
+      expect(screen.queryByText(/Periodo anterior/)).toBeNull();
+    });
   });
 });

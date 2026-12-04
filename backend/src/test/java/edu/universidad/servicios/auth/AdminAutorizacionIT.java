@@ -1,5 +1,6 @@
 package edu.universidad.servicios.auth;
 
+import edu.universidad.servicios.config.TokenTestSupport;
 import edu.universidad.servicios.auth.security.JwtService;
 import edu.universidad.servicios.builder.UsuarioTestBuilder;
 import edu.universidad.servicios.config.AbstractIntegrationTest;
@@ -45,6 +46,8 @@ class AdminAutorizacionIT extends AbstractIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtService jwtService;
+    @Autowired
+    private edu.universidad.servicios.auth.sesion.SesionService sesiones;
     @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private RolRepository rolRepository;
 
@@ -85,7 +88,7 @@ class AdminAutorizacionIT extends AbstractIntegrationTest {
         // ponytail: la denegación de /admin/** ocurre en la cadena de filtros y hoy no lleva cuerpo
         // RFC 7807 (TODO en SecurityConfig); se afirma solo el estado.
         mockMvc.perform(request(HttpMethod.valueOf(metodo), ruta)
-                        .header("Authorization", "Bearer " + jwtService.generateToken(actor)))
+                        .header("Authorization", "Bearer " + TokenTestSupport.token(jwtService, sesiones, actor)))
                 .andExpect(status().is(esperado));
     }
 }

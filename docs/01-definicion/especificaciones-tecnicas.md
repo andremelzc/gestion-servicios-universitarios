@@ -86,7 +86,7 @@ Supuestos, restricciones y exclusiones: [Documento del proyecto §5](documento-p
 | **RF-09** | **Catálogos.** CRUD con baja lógica de áreas, categorías (con SLA) y prioridades (con SLA); edición de nombre visible/color/descripción de los estados. | 5 | M | HU-06 |
 | **RF-10** | **Usuarios y roles.** El administrador crea, edita, desactiva usuarios y asigna roles y área. | 5 | M | HU-06 |
 | **RF-11** | **Credenciales.** Cambio de contraseña autenticado. | 1 | M | HU-07 |
-| **RF-12** | **Seguimiento.** El solicitante lista y filtra sus solicitudes y ve el detalle con línea de tiempo del historial. Supervisores/técnicos disponen de una bandeja con filtros por estado, prioridad, categoría, técnico y búsqueda por código. | 2, 3 | M | HU-08 |
+| **RF-12** | **Seguimiento.** El solicitante lista y filtra sus solicitudes y ve el detalle con línea de tiempo del historial. Los filtros incluyen **rango de fechas** de registro (`desde`/`hasta`, `yyyy-MM-dd`, inclusivas, hora de Lima, [ADR-015](../02-diseno/decisiones-arquitectura.md#adr-015--zona-horaria-americalima-para-los-rangos-de-fecha)), categoría y prioridad. Supervisores/técnicos disponen de una bandeja con filtros por estado, prioridad, categoría, técnico, rangos de fecha (registro, resolución, cierre y límite SLA), «por vencer», «vencidas» y búsqueda por código, título, descripción o solicitante. El dashboard acepta el mismo tipo de filtros (periodo, área, categoría, prioridad, estado, técnico, solo vencidas), comparación con el periodo anterior y serie de tendencia. | 2, 3, 4 | M | HU-08 |
 | **RF-13** | **Comentarios.** Comentarios por solicitud; los marcados como privados de cuadrilla solo los ven técnicos, supervisores y administradores. | 2 | S | HU-10 |
 
 > *RF-14 (rechazo y cancelación) y RF-15 (notificaciones) se retiraron del alcance el 03/10/2026 para ajustarse a lo que pide el enunciado: los estados son los 6 del PDF.*
@@ -127,7 +127,7 @@ Supuestos, restricciones y exclusiones: [Documento del proyecto §5](documento-p
 |:---|:---|:---|:---|:---|
 | **RNF-01** | Seguridad | Mitigar OWASP Top 10: SQL injection (JPA parametrizado), XSS, control de acceso, secretos fuera del código, cabeceras seguras, CORS estricto. | Matriz [Seguridad](../03-calidad-y-operacion/seguridad-owasp.md) 100 % implementada; 0 hallazgos altos/críticos | SAST (CodeQL), DAST (ZAP), `gitleaks`, revisión de código |
 | **RNF-02** | Rendimiento | Tiempo de respuesta de la API. | **P95 ≤ 300 ms** con 50 usuarios virtuales concurrentes; error < 1 %. *Excepción justificada:* `POST /auth/login` (BCrypt coste 12 es deliberadamente costoso) con objetivo P95 ≤ 800 ms | k6 ([Pruebas](../03-calidad-y-operacion/estrategia-pruebas.md#8-pruebas-de-carga-y-estrés)) |
-| **RNF-03** | Escalabilidad | Backend *stateless*: sin sesión en servidor. | Dos réplicas detrás del proxy funcionan sin afinidad de sesión | Prueba de despliegue con 2 réplicas |
+| **RNF-03** | Escalabilidad | Backend sin afinidad de sesión HTTP: la sesión única por cuenta (ADR-016) vive en la base de datos, no en memoria del proceso. | Dos réplicas detrás del proxy funcionan sin afinidad de sesión | Prueba de despliegue con 2 réplicas |
 | **RNF-04** | Integridad | Operaciones atómicas (ACID) para alta, transición e historial. | 0 registros huérfanos tras fallos inyectados | Pruebas de integración con rollback |
 | **RNF-05** | Usabilidad | UI responsive y consistente; tareas frecuentes en ≤ 3 clics. | SUS ≥ 70 en pruebas con ≥ 5 usuarios; sin scroll horizontal en 375 px | [UX/UI §7](ux-ui-prototipo.md#7-evaluación-de-usabilidad) |
 | **RNF-06** | Observabilidad | Logs JSON con `traceId`; métricas Prometheus; trazas OTel. | 100 % de peticiones con `X-Trace-Id`; 3+ alertas activas | [Observabilidad](../03-calidad-y-operacion/observabilidad.md) |
@@ -231,13 +231,13 @@ Cada problema del proyecto se rastrea hasta el requisito, la historia, la tarea 
 | Problema | RF / RNF | HU → US | Spec | Tareas | Evidencia de prueba |
 |:---|:---|:---|:---|:---|:---|
 | P1 Pérdida/duplicación | RF-03, RN-01 | HU-02 → US-05, US-07 | 02 | TASK-006, 007, 008 | `SolicitudServiceTest#generaCodigoUnico`, API `POST /solicitudes` |
-| P2 Falta de seguimiento | RF-12, RF-04…06 | HU-08, HU-03, HU-04, HU-09 | 02, 03 | TASK-009…011, 034 | BDD estados; E2E MVP |
+| P2 Falta de seguimiento | RF-12, RF-04…06 | HU-08, HU-03, HU-04, HU-09 | 02, 03 | TASK-009…011, 034 | BDD estados; E2E MVP; filtros de fecha: `SolicitudFiltrosIT`, colección Bruno, [UAT Fase 3.0](../03-calidad-y-operacion/uat-fase-3-0.md) |
 | P3 Sin trazabilidad | RF-07, RN-17 | HU-04 → US-11 | 03 | TASK-009 | `HistorialInmutableIT` (trigger) |
 | P4 Responsable desconocido | RF-04, RN-07 | HU-03 → US-08 | 03 | TASK-010 | `AsignacionTest` (403/área) |
 | P5 Sin tiempos | RF-08, RN-09…11 | HU-05 → US-14, US-29 | 04 | TASK-016, 017 | `DashboardRepositoryIT` |
 | P6 Calidad no medida | RF-08, RN-11 | HU-05 → US-14, US-30 | 04 | TASK-016, 017 | `DashboardRepositoryIT` (MTTR y % resueltas) |
 | P7 Sin indicadores | RF-08 | HU-05 → US-12, 13, 28, 30 | 04 | TASK-016, 017 | k6 dashboard; UAT |
-| — Seguridad | RNF-01, RN-02…04, 15, 16, 18, 22 | TS-04, TS-08, HU-01, HU-07 | 06, 01 | TASK-004, 019, 029, 032 | Matriz OWASP; ZAP; pruebas de autorización |
+| — Seguridad | RNF-01, RN-02…04, 15, 16, 18, 22; sesión única ([ADR-016](../02-diseno/decisiones-arquitectura.md#adr-016--sesión-única-por-cuenta)) | TS-04, TS-08, HU-01, HU-07 | 06, 01 | TASK-004, 019, 029, 032 | Matriz OWASP; ZAP; pruebas de autorización |
 | — Operación | RNF-06, RNF-07 | TS-05 | 07 | TASK-020, 030 | Alertas disparadas en simulacro |
 | — Calidad | RNF-02, RNF-08, RNF-12 | TS-06, TS-07 | 07 | TASK-012, 021, 031, 036, 037 | Informe de pruebas |
 | — Despliegue | RNF-03, RNF-09 | TS-01…TS-03 | 06 | TASK-015, 028 | Pipeline verde; demo desplegada |

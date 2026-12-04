@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import Button from '../../../components/ui/Button.jsx';
 import PageHeader from '../../../components/ui/PageHeader.jsx';
 import DataTable from '../../../components/ui/DataTable.jsx';
 import EstadoBadge from '../../../components/ui/EstadoBadge.jsx';
 import PrioridadTag from '../../../components/ui/PrioridadTag.jsx';
 import { asignar, evaluar } from '../../../services/solicitudes.api.js';
+import { CODIGOS_ESTADO } from '../../../components/ui/catalogos.js';
+import FiltrosBandeja, { construirActivos } from '../components/FiltrosBandeja.jsx';
 import ModalAsignacion from '../components/ModalAsignacion.jsx';
 import PestanasEstado from '../components/PestanasEstado.jsx';
 import RegionAviso from '../components/RegionAviso.jsx';
@@ -13,7 +16,7 @@ import useAhora from '../hooks/useAhora.js';
 import useAviso from '../hooks/useAviso.js';
 import useBandeja from '../hooks/useBandeja.js';
 import useCatalogosBandeja from '../hooks/useCatalogosBandeja.js';
-import Select from '../../../components/ui/Select.jsx';
+import useFiltrosBandeja from '../hooks/useFiltrosBandeja.js';
 import './BandejaSupervisorPage.css';
 
 const PESTANAS = [
@@ -22,41 +25,9 @@ const PESTANAS = [
   { id: 'resueltas', nombre: 'Resueltas', estados: ['RESUELTA'] },
   { id: 'todas', nombre: 'Todas', estados: [] },
 ];
-const ESPERA_BUSQUEDA_MS = 300;
 // Transiciones ASIGNAR (REGISTRADA, EN_EVALUACION) y REASIGNAR (ASIGNADA, EN_ATENCION) del backend.
 const ESTADOS_ASIGNABLES = ['REGISTRADA', 'EN_EVALUACION', 'ASIGNADA', 'EN_ATENCION'];
 const ESTADOS_REASIGNABLES = ['ASIGNADA', 'EN_ATENCION'];
-const FILTROS_INICIALES = {
-  pestana: 'porAsignar',
-  idPrioridad: '',
-  idCategoria: '',
-  idTecnico: '',
-  q: '',
-  vencidas: false,
-  page: 0,
-};
-
-function Selector({ etiqueta, valor, onChange, opciones }) {
-  if (opciones.length === 0) return null;
-  return (
-    <label className="data-table__campo">
-      {etiqueta}
-      <Select
-        className="data-table__control"
-        value={valor}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="">Todas</option>
-        {opciones.map(({ id, nombre }) => (
-          <option key={id} value={id}>
-            {nombre}
-          </option>
-        ))}
-      </Select>
-    </label>
-  );
-}
-
 /**
  * Bandeja del supervisor (US-08 · UX W-06): pestañas por estado, filtros, búsqueda, paginación
  * y asignación con `ModalAsignacion`. Contenedor: consulta y escribe en el API; el dibujo es de
@@ -67,8 +38,7 @@ function Selector({ etiqueta, valor, onChange, opciones }) {
  * no tiene endpoint en el backend (solo existe en MSW).
  */
 export default function BandejaSupervisorPage() {
-  const [filtros, setFiltros] = useState(FILTROS_INICIALES);
-  const [busqueda, setBusqueda] = useState('');
+  const filtros = useFiltrosBandeja();
   const [asignando, setAsignando] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [errorAsignacion, setErrorAsignacion] = useState(null);
@@ -79,20 +49,25 @@ export default function BandejaSupervisorPage() {
   const pendienteFoco = useRef(false);
   const catalogos = useCatalogosBandeja();
 
-  const pestana = PESTANAS.find((p) => p.id === filtros.pestana);
+  // Desde el dashboard se llega con un `estado` (y la vista "Todas"): ese estado manda sobre la pestaña.
+  const estado = CODIGOS_ESTADO.includes(filtros.estado) ? filtros.estado : '';
+  const pestanaId = estado
+    ? 'todas'
+    : PESTANAS.some((p) => p.id === filtros.pestana)
+      ? filtros.pestana
+      : 'porAsignar';
+  const pestana = PESTANAS.find((p) => p.id === pestanaId);
   const { data, page, isLoading, isRefreshing, error, refetch } = useBandeja({
-    ...filtros,
-    estados: pestana.estados,
+    ...filtros.consulta,
+    estados: estado ? [estado] : pestana.estados,
+    page: filtros.pagina,
   });
   const ahora = useAhora();
 
   // Si la página actual quedó vacía (p. ej. se asignó su última fila), se retrocede a la anterior
   // en vez de mostrar "sin resultados" con solicitudes en las páginas previas.
-  if (!isLoading && !error && data.length === 0 && filtros.page > 0) {
-    setFiltros((f) => ({
-      ...f,
-      page: Math.min(f.page - 1, Math.max((page?.totalPages ?? 1) - 1, 0)),
-    }));
+  if (!isLoading && !error && data.length === 0 && filtros.pagina > 0) {
+    filtros.setPagina(Math.min(filtros.pagina - 1, Math.max((page?.totalPages ?? 1) - 1, 0)));
   }
 
   // Tras una acción exitosa la fila suele desaparecer: al terminar el refetch el foco pasa al
@@ -103,18 +78,6 @@ export default function BandejaSupervisorPage() {
       tituloRef.current?.focus();
     }
   }, [isRefreshing]);
-
-  // La búsqueda se aplica al dejar de escribir, para no consultar en cada tecla.
-  useEffect(() => {
-    const temporizador = setTimeout(
-      () => setFiltros((f) => (f.q === busqueda ? f : { ...f, q: busqueda, page: 0 })),
-      ESPERA_BUSQUEDA_MS,
-    );
-    return () => clearTimeout(temporizador);
-  }, [busqueda]);
-
-  // Todo cambio de filtro vuelve a la primera página.
-  const cambiar = (parcial) => setFiltros((f) => ({ ...f, ...parcial, page: 0 }));
 
   function cerrarAsignacion() {
     evaluadas.current.clear();
@@ -174,10 +137,16 @@ export default function BandejaSupervisorPage() {
     {
       key: 'fechaLimiteSla',
       header: 'SLA',
+      sortable: true,
+      etiquetasOrden: {
+        asc: 'Vencimiento: más próximos primero',
+        desc: 'Vencimiento: más lejanos primero',
+      },
       render: (s) => (
         <SlaIndicador
           fechaLimiteSla={s.fechaLimiteSla}
           vencida={s.vencida}
+          porVencer={s.porVencer}
           estadoCodigo={s.estadoCodigo}
           ahora={ahora}
           mostrarPrefijo={false}
@@ -191,39 +160,10 @@ export default function BandejaSupervisorPage() {
     },
   ];
 
-  const filtrosExtra = (
-    <>
-      <Selector
-        etiqueta="Prioridad"
-        valor={filtros.idPrioridad}
-        onChange={(idPrioridad) => cambiar({ idPrioridad })}
-        opciones={catalogos.prioridades}
-      />
-      <Selector
-        etiqueta="Categoría"
-        valor={filtros.idCategoria}
-        onChange={(idCategoria) => cambiar({ idCategoria })}
-        opciones={catalogos.categorias}
-      />
-      <Selector
-        etiqueta="Técnico"
-        valor={filtros.idTecnico}
-        onChange={(idTecnico) => cambiar({ idTecnico })}
-        opciones={catalogos.tecnicos.map((t) => ({
-          id: t.id,
-          nombre: `${t.nombre} ${t.apellido}`,
-        }))}
-      />
-      <label className="data-table__campo data-table__campo--check">
-        <input
-          type="checkbox"
-          checked={filtros.vencidas}
-          onChange={(e) => cambiar({ vencidas: e.target.checked })}
-        />
-        Solo vencidas
-      </label>
-    </>
-  );
+  const hayFiltrosSinBusqueda = construirActivos(filtros, catalogos, {
+    conTecnico: true,
+    conEstado: true,
+  }).some((f) => f.id !== 'q');
 
   return (
     // AppShell no aporta `<main>`: cada página declara su landmark principal.
@@ -238,10 +178,11 @@ export default function BandejaSupervisorPage() {
 
       <PestanasEstado
         pestanas={PESTANAS}
-        activa={filtros.pestana}
-        onChange={(id) => cambiar({ pestana: id })}
+        activa={pestanaId}
+        onChange={(id) => filtros.cambiar({ pestana: id, estado: '' })}
         etiqueta="Estado"
       >
+        <FiltrosBandeja filtros={filtros} catalogos={catalogos} conTecnico conEstado />
         <DataTable
           caption="Solicitudes"
           columns={columnas}
@@ -249,13 +190,26 @@ export default function BandejaSupervisorPage() {
           isLoading={isLoading}
           error={error}
           onRetry={refetch}
-          emptyMessage="No hay solicitudes en esta vista."
-          search={busqueda}
-          onSearchChange={setBusqueda}
+          emptyMessage={
+            hayFiltrosSinBusqueda
+              ? 'No hay solicitudes con estos filtros'
+              : 'No hay solicitudes en esta vista.'
+          }
+          emptyAction={
+            hayFiltrosSinBusqueda ? (
+              <Button variante="secundario" onClick={filtros.limpiar}>
+                Limpiar filtros
+              </Button>
+            ) : null
+          }
+          filtrosActivos={hayFiltrosSinBusqueda}
+          sort={filtros.orden}
+          onSortChange={filtros.cambiarOrden}
+          search={filtros.busqueda}
+          onSearchChange={filtros.setBusqueda}
           appliedSearch={filtros.q}
-          filters={filtrosExtra}
           page={page}
-          onPageChange={(n) => setFiltros((f) => ({ ...f, page: n }))}
+          onPageChange={filtros.setPagina}
           renderActions={(s) => {
             if (!ESTADOS_ASIGNABLES.includes(s.estadoCodigo)) return null;
             const verbo = ESTADOS_REASIGNABLES.includes(s.estadoCodigo) ? 'Reasignar' : 'Asignar';

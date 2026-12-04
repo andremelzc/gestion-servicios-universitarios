@@ -1,0 +1,23 @@
+info:
+  name: Cierre forzado - admin cierra la sesion (204)
+  type: http
+  seq: 38
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/v1/admin/usuarios/{{tokenE3Id}}/sesion"
+  auth:
+    type: bearer
+    token: "{{tokenAdmin}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("204", function () { expect(res.getStatus()).to.equal(204); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

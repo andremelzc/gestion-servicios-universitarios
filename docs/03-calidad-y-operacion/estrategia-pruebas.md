@@ -167,12 +167,15 @@ Sesiones guiadas en *staging* donde un integrante **que no desarrolló** la func
 | UAT-06 | Estudiante cierra la solicitud resuelta | Estado *Cerrada*; aparece en el dashboard |
 | UAT-09 | Administrador crea categoría y la ve un estudiante; la desactiva y desaparece | RF-09/RN-14 |
 | UAT-10 | Supervisor revisa dashboard filtrado por fechas | Cifras coherentes con la bandeja; solo su área |
+| UAT-11…UAT-17 | Fase 3.0: filtros de fecha en las tres pantallas, sesión única en dos navegadores, cierre forzado, inactividad (28/30 min) y filtros a 375 px | Guion completo en [UAT Fase 3.0](uat-fase-3-0.md) (pendiente de ejecución) |
 
-Cada UAT guarda capturas y se enlaza en el informe. Los fallos abren *issues* con etiqueta `bug`.
+Los casos de la Fase 3.0 están detallados paso a paso en [`uat-fase-3-0.md`](uat-fase-3-0.md); sus capturas van en `evidencias/uat-fase-3-0/`. Cada UAT guarda capturas y se enlaza en el informe. Los fallos abren *issues* con etiqueta `bug`.
 
 ### 7.3 Pruebas con usuarios (usabilidad)
 
 Protocolo, tareas, cuestionario SUS y criterios en [UX/UI §7](../01-definicion/ux-ui-prototipo.md#7-evaluación-de-usabilidad) (≥ 5 participantes ajenos al equipo).
+
+Las tareas nuevas de la Fase 3.0 (filtros de fecha y dashboard) tienen su propio guion y protocolo en [`usabilidad-filtros-dashboard.md`](usabilidad-filtros-dashboard.md), que complementa el SUS del issue #182 (resultados pendientes de ejecución).
 
 ---
 

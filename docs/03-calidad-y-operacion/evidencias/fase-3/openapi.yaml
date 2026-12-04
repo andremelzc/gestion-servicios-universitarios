@@ -709,8 +709,9 @@ paths:
       - Solicitudes
       summary: Listar bandeja operativa de solicitudes
       description: Consulta la bandeja general con filtros por estado, prioridad,
-        categoría, técnico, rango de fechas y vencimiento SLA. El alcance se restringe
-        automáticamente según el rol del usuario.
+        categoría, técnico, búsqueda de texto, rangos de fecha (registro, resolución,
+        cierre y límite SLA, yyyy-MM-dd en hora de Lima), vencidas y por vencer. El
+        alcance se restringe automáticamente según el rol del usuario.
       operationId: listarBandeja
       parameters:
       - name: estado
@@ -744,27 +745,75 @@ paths:
           format: int64
       - name: q
         in: query
-        description: Texto a buscar en código o título
+        description: 'Texto a buscar en código, título, descripción, o nombre, apellido, nombre y apellido o código institucional del solicitante'
         required: false
         schema:
           type: string
       - name: desde
         in: query
-        description: Fecha inicial de registro (ISO DATE_TIME)
+        description: 'Fecha inicial de registro, yyyy-MM-dd, inclusiva, hora de Lima (ADR-015)'
         required: false
         schema:
           type: string
-          format: date-time
+          format: date
       - name: hasta
         in: query
-        description: Fecha final de registro (ISO DATE_TIME)
+        description: 'Fecha final de registro, yyyy-MM-dd, inclusiva, hora de Lima (desde posterior a hasta devuelve 400)'
         required: false
         schema:
           type: string
-          format: date-time
+          format: date
+      - name: resueltaDesde
+        in: query
+        description: 'Fecha inicial de resolución, yyyy-MM-dd, hora de Lima'
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: resueltaHasta
+        in: query
+        description: 'Fecha final de resolución, yyyy-MM-dd, hora de Lima'
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: cerradaDesde
+        in: query
+        description: 'Fecha inicial de cierre, yyyy-MM-dd, hora de Lima'
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: cerradaHasta
+        in: query
+        description: 'Fecha final de cierre, yyyy-MM-dd, hora de Lima'
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: limiteDesde
+        in: query
+        description: 'Fecha inicial del límite SLA, yyyy-MM-dd, hora de Lima'
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: limiteHasta
+        in: query
+        description: 'Fecha final del límite SLA, yyyy-MM-dd, hora de Lima'
+        required: false
+        schema:
+          type: string
+          format: date
       - name: vencidas
         in: query
-        description: Filtrar únicamente solicitudes con SLA vencido
+        description: 'Filtrar únicamente solicitudes con SLA vencido'
+        required: false
+        schema:
+          type: boolean
+      - name: porVencer
+        in: query
+        description: 'Solicitudes no RESUELTA ni CERRADA cuyo límite SLA cae entre ahora y ahora + 4 h (SlaCalculator.UMBRAL_POR_VENCER)'
         required: false
         schema:
           type: boolean
@@ -1030,7 +1079,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
         '409':
-          description: El correo o código institucional ya está registrado
+          description: El correo o código institucional ya está registrado, o la
+            cuenta tiene una sesión activa en otro dispositivo (codigo sesion-activa)
           content:
             '*/*':
               schema:
@@ -1076,6 +1126,55 @@ paths:
             '*/*':
               schema:
                 $ref: '#/components/schemas/AuthResponse'
+        '409':
+          description: La cuenta ya tiene una sesión activa en otro dispositivo. Problema
+            RFC 7807 con codigo sesion-activa, inicioSesion y navegador (ADR-016)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemaSesion'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Autenticación
+      summary: Cerrar sesión
+      description: Revoca la sesión del token presentado; el token deja de servir al
+        instante.
+      operationId: logout
+      responses:
+        '204':
+          description: Sesión cerrada
+        '401':
+          description: Sin sesión válida (sesion-expirada o sesion-revocada)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemaSesion'
+      security:
+      - bearerAuth: []
+  /api/v1/auth/me:
+    get:
+      tags:
+      - Autenticación
+      summary: Perfil de la sesión
+      description: Devuelve el usuario autenticado. Al pasar por el filtro JWT renueva
+        el último movimiento de la sesión.
+      operationId: me
+      responses:
+        '200':
+          description: Perfil del usuario
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/UsuarioSesion'
+        '401':
+          description: Sin sesión válida (sesion-expirada, sesion-revocada)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemaSesion'
+      security:
+      - bearerAuth: []
   /api/v1/areas:
     get:
       tags:
@@ -1181,6 +1280,51 @@ paths:
             '*/*':
               schema:
                 $ref: '#/components/schemas/UsuarioAdminResponse'
+  /api/v1/admin/usuarios/{id}/sesion:
+    get:
+      tags:
+      - admin-usuarios-controller
+      summary: Estado de la sesión de un usuario
+      operationId: sesion
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: Estado de la sesión (activa=false y el resto null si no hay)
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/SesionAdminResponse'
+        '404':
+          description: Usuario inexistente
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - admin-usuarios-controller
+      summary: Cierre forzado de la sesión de un usuario
+      operationId: cerrarSesion
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Sesión cerrada
+        '404':
+          description: Usuario inexistente
+        '409':
+          description: El usuario no tiene sesión activa
+      security:
+      - bearerAuth: []
   /api/v1/usuarios/tecnicos:
     get:
       tags:
@@ -1362,7 +1506,8 @@ paths:
       - Solicitudes
       summary: Listar mis solicitudes
       description: Retorna el listado paginado de solicitudes registradas por el usuario
-        solicitante autenticado con filtros opcionales por estado y búsqueda textual.
+        solicitante autenticado con filtros opcionales por estado, búsqueda textual, rango
+        de fechas de registro (yyyy-MM-dd, hora de Lima), categoría y prioridad.
       operationId: misSolicitudes
       parameters:
       - name: estado
@@ -1377,6 +1522,34 @@ paths:
         required: false
         schema:
           type: string
+      - name: desde
+        in: query
+        description: 'Fecha inicial de registro, yyyy-MM-dd, inclusiva, hora de Lima (ADR-015)'
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: hasta
+        in: query
+        description: 'Fecha final de registro, yyyy-MM-dd, inclusiva, hora de Lima (desde posterior a hasta devuelve 400)'
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: idCategoria
+        in: query
+        description: 'ID de categoría'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: idPrioridad
+        in: query
+        description: 'ID de prioridad'
+        required: false
+        schema:
+          type: integer
+          format: int32
       - name: pageable
         in: query
         required: true
@@ -1441,22 +1614,58 @@ paths:
       parameters:
       - name: desde
         in: query
+        description: Día inicial del periodo (fecha de registro), yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy - 29 días
         required: false
         schema:
           type: string
           format: date
       - name: hasta
         in: query
+        description: Día final del periodo, yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy (Lima)
         required: false
         schema:
           type: string
           format: date
       - name: idArea
         in: query
+        description: Área (solo ADMIN; el supervisor queda acotado a la suya)
         required: false
         schema:
           type: integer
           format: int32
+      - name: idCategoria
+        in: query
+        description: 'ID de categoría'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: idPrioridad
+        in: query
+        description: 'ID de prioridad'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: estado
+        in: query
+        description: 'Código de estado (REGISTRADA, EN_EVALUACION, ASIGNADA, EN_ATENCION, RESUELTA, CERRADA); otro valor devuelve 400'
+        required: false
+        schema:
+          type: string
+      - name: idTecnico
+        in: query
+        description: 'Técnico asignado; se ignora si quien consulta es técnico'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: soloVencidas
+        in: query
+        description: 'Solo solicitudes con SLA vencido'
+        required: false
+        schema:
+          type: boolean
       - name: pageable
         in: query
         required: true
@@ -1480,22 +1689,58 @@ paths:
       parameters:
       - name: desde
         in: query
+        description: Día inicial del periodo (fecha de registro), yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy - 29 días
         required: false
         schema:
           type: string
           format: date
       - name: hasta
         in: query
+        description: Día final del periodo, yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy (Lima)
         required: false
         schema:
           type: string
           format: date
       - name: idArea
         in: query
+        description: Área (solo ADMIN; el supervisor queda acotado a la suya)
         required: false
         schema:
           type: integer
           format: int32
+      - name: idCategoria
+        in: query
+        description: 'ID de categoría'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: idPrioridad
+        in: query
+        description: 'ID de prioridad'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: estado
+        in: query
+        description: 'Código de estado (REGISTRADA, EN_EVALUACION, ASIGNADA, EN_ATENCION, RESUELTA, CERRADA); otro valor devuelve 400'
+        required: false
+        schema:
+          type: string
+      - name: idTecnico
+        in: query
+        description: 'Técnico asignado; se ignora si quien consulta es técnico'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: soloVencidas
+        in: query
+        description: 'Solo solicitudes con SLA vencido'
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: OK
@@ -1517,22 +1762,58 @@ paths:
       parameters:
       - name: desde
         in: query
+        description: Día inicial del periodo (fecha de registro), yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy - 29 días
         required: false
         schema:
           type: string
           format: date
       - name: hasta
         in: query
+        description: Día final del periodo, yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy (Lima)
         required: false
         schema:
           type: string
           format: date
       - name: idArea
         in: query
+        description: Área (solo ADMIN; el supervisor queda acotado a la suya)
         required: false
         schema:
           type: integer
           format: int32
+      - name: idCategoria
+        in: query
+        description: 'ID de categoría'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: idPrioridad
+        in: query
+        description: 'ID de prioridad'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: estado
+        in: query
+        description: 'Código de estado (REGISTRADA, EN_EVALUACION, ASIGNADA, EN_ATENCION, RESUELTA, CERRADA); otro valor devuelve 400'
+        required: false
+        schema:
+          type: string
+      - name: idTecnico
+        in: query
+        description: 'Técnico asignado; se ignora si quien consulta es técnico'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: soloVencidas
+        in: query
+        description: 'Solo solicitudes con SLA vencido'
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: OK
@@ -1553,22 +1834,58 @@ paths:
       parameters:
       - name: desde
         in: query
+        description: Día inicial del periodo (fecha de registro), yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy - 29 días
         required: false
         schema:
           type: string
           format: date
       - name: hasta
         in: query
+        description: Día final del periodo, yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy (Lima)
         required: false
         schema:
           type: string
           format: date
       - name: idArea
         in: query
+        description: Área (solo ADMIN; el supervisor queda acotado a la suya)
         required: false
         schema:
           type: integer
           format: int32
+      - name: idCategoria
+        in: query
+        description: 'ID de categoría'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: idPrioridad
+        in: query
+        description: 'ID de prioridad'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: estado
+        in: query
+        description: 'Código de estado (REGISTRADA, EN_EVALUACION, ASIGNADA, EN_ATENCION, RESUELTA, CERRADA); otro valor devuelve 400'
+        required: false
+        schema:
+          type: string
+      - name: idTecnico
+        in: query
+        description: 'Técnico asignado; se ignora si quien consulta es técnico'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: soloVencidas
+        in: query
+        description: 'Solo solicitudes con SLA vencido'
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: OK
@@ -1589,22 +1906,58 @@ paths:
       parameters:
       - name: desde
         in: query
+        description: Día inicial del periodo (fecha de registro), yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy - 29 días
         required: false
         schema:
           type: string
           format: date
       - name: hasta
         in: query
+        description: Día final del periodo, yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy (Lima)
         required: false
         schema:
           type: string
           format: date
       - name: idArea
         in: query
+        description: Área (solo ADMIN; el supervisor queda acotado a la suya)
         required: false
         schema:
           type: integer
           format: int32
+      - name: idCategoria
+        in: query
+        description: 'ID de categoría'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: idPrioridad
+        in: query
+        description: 'ID de prioridad'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: estado
+        in: query
+        description: 'Código de estado (REGISTRADA, EN_EVALUACION, ASIGNADA, EN_ATENCION, RESUELTA, CERRADA); otro valor devuelve 400'
+        required: false
+        schema:
+          type: string
+      - name: idTecnico
+        in: query
+        description: 'Técnico asignado; se ignora si quien consulta es técnico'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: soloVencidas
+        in: query
+        description: 'Solo solicitudes con SLA vencido'
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: OK
@@ -1625,22 +1978,64 @@ paths:
       parameters:
       - name: desde
         in: query
+        description: Día inicial del periodo (fecha de registro), yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy - 29 días
         required: false
         schema:
           type: string
           format: date
       - name: hasta
         in: query
+        description: Día final del periodo, yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy (Lima)
         required: false
         schema:
           type: string
           format: date
       - name: idArea
         in: query
+        description: Área (solo ADMIN; el supervisor queda acotado a la suya)
         required: false
         schema:
           type: integer
           format: int32
+      - name: idCategoria
+        in: query
+        description: 'ID de categoría'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: idPrioridad
+        in: query
+        description: 'ID de prioridad'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: estado
+        in: query
+        description: 'Código de estado (REGISTRADA, EN_EVALUACION, ASIGNADA, EN_ATENCION, RESUELTA, CERRADA); otro valor devuelve 400'
+        required: false
+        schema:
+          type: string
+      - name: idTecnico
+        in: query
+        description: 'Técnico asignado; se ignora si quien consulta es técnico'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: soloVencidas
+        in: query
+        description: 'Solo solicitudes con SLA vencido'
+        required: false
+        schema:
+          type: boolean
+      - name: comparar
+        in: query
+        description: 'true agrega anterior (periodo previo de igual duración) y variacion'
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           description: OK
@@ -1648,6 +2043,96 @@ paths:
             '*/*':
               schema:
                 $ref: '#/components/schemas/KpisResponse'
+        '400':
+          description: Fecha inválida, desde posterior a hasta o estado desconocido
+        '403':
+          description: Los estudiantes no tienen acceso al dashboard
+      security:
+      - bearerAuth: []
+  /api/v1/dashboard/tendencia:
+    get:
+      tags:
+      - Dashboard
+      summary: Serie de solicitudes registradas por día, semana (lunes) o mes
+      operationId: tendencia
+      parameters:
+      - name: desde
+        in: query
+        description: 'Día inicial del periodo (fecha de registro), yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy - 29 días'
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: hasta
+        in: query
+        description: 'Día final del periodo, yyyy-MM-dd, hora de Lima, inclusivo. Por defecto hoy (Lima)'
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: idArea
+        in: query
+        description: Área (solo ADMIN; el supervisor queda acotado a la suya)
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: idCategoria
+        in: query
+        description: 'ID de categoría'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: idPrioridad
+        in: query
+        description: 'ID de prioridad'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: estado
+        in: query
+        description: 'Código de estado (REGISTRADA, EN_EVALUACION, ASIGNADA, EN_ATENCION, RESUELTA, CERRADA); otro valor devuelve 400'
+        required: false
+        schema:
+          type: string
+      - name: idTecnico
+        in: query
+        description: 'Técnico asignado; se ignora si quien consulta es técnico'
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: soloVencidas
+        in: query
+        description: 'Solo solicitudes con SLA vencido'
+        required: false
+        schema:
+          type: boolean
+      - name: granularidad
+        in: query
+        description: Tamaño del bucket de la serie
+        required: false
+        schema:
+          type: string
+          enum:
+          - dia
+          - semana
+          - mes
+      responses:
+        '200':
+          description: Serie continua; los buckets sin solicitudes valen 0
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TendenciaItem'
+        '400':
+          description: Fecha inválida, desde posterior a hasta, estado o granularidad desconocidos
+        '403':
+          description: Los estudiantes no tienen acceso al dashboard
       security:
       - bearerAuth: []
 components:
@@ -1956,6 +2441,8 @@ components:
           format: int32
         activo:
           type: boolean
+        sesionActiva:
+          type: boolean
     SolicitudCrearRequest:
       type: object
       properties:
@@ -2056,6 +2543,11 @@ components:
         password:
           type: string
           minLength: 1
+        idDispositivo:
+          type: string
+          description: Identificador del navegador (opcional, 8-64 caracteres)
+          maxLength: 64
+          minLength: 8
       required:
       - apellido
       - codigoInstitucional
@@ -2105,9 +2597,59 @@ components:
         password:
           type: string
           minLength: 1
+        idDispositivo:
+          type: string
+          description: Identificador del navegador (opcional). Sin él se trata como
+            dispositivo nuevo.
+          maxLength: 64
+          minLength: 8
       required:
       - correo
       - password
+    ProblemaSesion:
+      type: object
+      description: Problema RFC 7807 de sesión (ADR-016)
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        codigo:
+          type: string
+          enum:
+          - sesion-activa
+          - sesion-expirada
+          - sesion-revocada
+        inicioSesion:
+          type: string
+          format: date-time
+          description: Solo en sesion-activa
+        navegador:
+          type: string
+          description: Solo en sesion-activa
+        timestamp:
+          type: string
+          format: date-time
+        traceId:
+          type: string
+    SesionAdminResponse:
+      type: object
+      properties:
+        activa:
+          type: boolean
+        inicio:
+          type: string
+          format: date-time
+        ultimoMovimiento:
+          type: string
+          format: date-time
+        navegador:
+          type: string
     UsuarioCrearRequest:
       type: object
       properties:
@@ -2272,6 +2814,8 @@ components:
           format: date-time
         vencida:
           type: boolean
+        porVencer:
+          type: boolean
     SortObject:
       type: object
       properties:
@@ -2348,6 +2892,82 @@ components:
           type: number
           format: double
         vencidas:
+          type: integer
+          format: int64
+        resueltasEnPeriodo:
+          type: integer
+          format: int64
+        cumplimientoSla:
+          type: number
+          format: double
+          description: 0-100; null sin resueltas (a tiempo = fecha_resolucion <= fecha_limite_sla)
+        anterior:
+          $ref: '#/components/schemas/KpisPeriodoAnterior'
+        variacion:
+          $ref: '#/components/schemas/KpisVariacion'
+    KpisPeriodoAnterior:
+      type: object
+      description: Periodo previo de igual duración (solo con comparar=true)
+      properties:
+        desde:
+          type: string
+          format: date-time
+        hasta:
+          type: string
+          format: date-time
+        registradas:
+          type: integer
+          format: int64
+        pendientes:
+          type: integer
+          format: int64
+        atendidas:
+          type: integer
+          format: int64
+        porcentajeResueltas:
+          type: number
+          format: double
+        mttrHoras:
+          type: number
+          format: double
+        vencidas:
+          type: integer
+          format: int64
+        resueltasEnPeriodo:
+          type: integer
+          format: int64
+        cumplimientoSla:
+          type: number
+          format: double
+    KpisVariacion:
+      type: object
+      description: Variación porcentual (actual - anterior) / anterior * 100; null si el anterior es 0 o null
+      properties:
+        registradas:
+          type: number
+          format: double
+        pendientes:
+          type: number
+          format: double
+        atendidas:
+          type: number
+          format: double
+        mttrHoras:
+          type: number
+          format: double
+        vencidas:
+          type: number
+          format: double
+        resueltasEnPeriodo:
+          type: number
+          format: double
+    TendenciaItem:
+      type: object
+      properties:
+        inicio:
+          type: string
+          format: date
+        valor:
           type: integer
           format: int64
     PaginaUsuarioAdminResponse:

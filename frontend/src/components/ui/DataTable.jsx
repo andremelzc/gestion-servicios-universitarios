@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import './DataTable.css';
 import { IconoFicha } from './Icon.jsx';
+import Select from './Select.jsx';
 import useMediaQuery from './useMediaQuery.js';
 
 /**
@@ -54,7 +55,14 @@ import useMediaQuery from './useMediaQuery.js';
  *   perder el foco; el texto "Página X de Y" está en una única región `aria-live`.
  * Los controles de la barra se pintan solo si llega su callback.
  *
- * Fuera de alcance (#99): el ordenamiento por columnas. El issue y CA-14 no lo piden.
+ * Orden por columna (#429, #431): una columna con `sortable: true` (y `sortKey`, el campo del API;
+ * por defecto su `key`) se ordena desde su cabecera, con `aria-sort`; `ordenInicial` ('asc' por
+ * defecto) es la primera dirección al pulsar y `etiquetasOrden: { asc, desc }` redacta las opciones
+ * del selector móvil. Es controlado: `sort` es `{ campo, direccion }` o `null` y `onSortChange` recibe
+ * el siguiente orden (sin orden → ascendente/inicial → inverso → sin orden). En tarjetas, que no
+ * tienen cabeceras, la barra ofrece un selector "Ordenar por".
+ * - filtrosActivos: hay filtros aplicados (sin contar la búsqueda); si la lista queda vacía se
+ *   muestra `emptyMessage` (redactado para ese caso) y `emptyAction` ("Limpiar filtros").
  *
  * Al cruzar 768 px cambia de vista y esta se vuelve a montar: el estado interno de lo que haya
  * en las celdas (p. ej. un campo a medio editar) no se conserva. Las celdas deben ser de solo
@@ -111,7 +119,49 @@ function celda(columna, fila, etiquetas) {
   return fila[columna.key];
 }
 
-function Tabla({ caption, columns, data, rowKey, renderActions, actionsHeader, etiquetas }) {
+const clave = (columna) => columna.sortKey ?? columna.key;
+
+function siguienteOrden(columna, sort) {
+  const inicial = columna.ordenInicial ?? 'asc';
+  const inversa = inicial === 'asc' ? 'desc' : 'asc';
+  if (sort?.campo !== clave(columna)) return { campo: clave(columna), direccion: inicial };
+  return sort.direccion === inicial ? { campo: clave(columna), direccion: inversa } : null;
+}
+
+const ARIA_SORT = { asc: 'ascending', desc: 'descending' };
+
+function Cabecera({ columna, sort, onSortChange }) {
+  if (!columna.sortable || !onSortChange) return <th scope="col">{columna.header}</th>;
+  const activa = sort?.campo === clave(columna);
+  return (
+    <th scope="col" aria-sort={activa ? ARIA_SORT[sort.direccion] : 'none'}>
+      <button
+        type="button"
+        className="data-table__orden"
+        onClick={() => onSortChange(siguienteOrden(columna, sort))}
+      >
+        {columna.header}
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" focusable="false">
+          {activa && sort.direccion === 'asc' && <path d="M8 3l5 7H3z" fill="currentColor" />}
+          {activa && sort.direccion === 'desc' && <path d="M8 13L3 6h10z" fill="currentColor" />}
+          {!activa && <path d="M8 2l4 5H4zM8 14l-4-5h8z" fill="currentColor" fillOpacity="0.45" />}
+        </svg>
+      </button>
+    </th>
+  );
+}
+
+function Tabla({
+  caption,
+  columns,
+  data,
+  rowKey,
+  renderActions,
+  actionsHeader,
+  etiquetas,
+  sort,
+  onSortChange,
+}) {
   return (
     <div className="data-table__scroll" role="region" aria-label={caption} tabIndex={0}>
       <table className="data-table__tabla">
@@ -119,9 +169,7 @@ function Tabla({ caption, columns, data, rowKey, renderActions, actionsHeader, e
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} scope="col">
-                {c.header}
-              </th>
+              <Cabecera key={c.key} columna={c} sort={sort} onSortChange={onSortChange} />
             ))}
             {renderActions && <th scope="col">{actionsHeader}</th>}
           </tr>
@@ -168,8 +216,52 @@ function Tarjetas({ caption, columns, data, rowKey, renderActions, etiquetas }) 
   );
 }
 
-function Barra({ search, onSearchChange, includeInactive, onIncludeInactiveChange, filters }) {
-  if (!onSearchChange && !onIncludeInactiveChange && !filters) return null;
+// Selector de orden para la vista de tarjetas (sin cabeceras donde pulsar).
+function SelectorOrden({ columns, sort, onSortChange }) {
+  const opciones = columns
+    .filter((c) => c.sortable)
+    .flatMap((c) => {
+      const inicial = c.ordenInicial ?? 'asc';
+      const textos = {
+        asc: c.etiquetasOrden?.asc ?? `${c.header} (ascendente)`,
+        desc: c.etiquetasOrden?.desc ?? `${c.header} (descendente)`,
+      };
+      return [inicial, inicial === 'asc' ? 'desc' : 'asc'].map((direccion) => ({
+        valor: `${clave(c)},${direccion}`,
+        texto: textos[direccion],
+      }));
+    });
+  return (
+    <label className="data-table__campo">
+      Ordenar por
+      <Select
+        className="data-table__control"
+        value={sort ? `${sort.campo},${sort.direccion}` : ''}
+        onChange={(e) => {
+          const [campo, direccion] = e.target.value.split(',');
+          onSortChange(campo ? { campo, direccion } : null);
+        }}
+      >
+        <option value="">Predeterminado</option>
+        {opciones.map(({ valor, texto }) => (
+          <option key={valor} value={valor}>
+            {texto}
+          </option>
+        ))}
+      </Select>
+    </label>
+  );
+}
+
+function Barra({
+  search,
+  onSearchChange,
+  includeInactive,
+  onIncludeInactiveChange,
+  filters,
+  ordenar,
+}) {
+  if (!onSearchChange && !onIncludeInactiveChange && !filters && !ordenar) return null;
   return (
     <div className="data-table__barra">
       {onSearchChange && (
@@ -185,6 +277,7 @@ function Barra({ search, onSearchChange, includeInactive, onIncludeInactiveChang
         </label>
       )}
       {filters}
+      {ordenar}
       {onIncludeInactiveChange && (
         <label className="data-table__campo data-table__campo--check">
           <input
@@ -255,6 +348,9 @@ export default function DataTable({
   includeInactive,
   onIncludeInactiveChange,
   filters,
+  filtrosActivos = false,
+  sort = null,
+  onSortChange,
   page,
   onPageChange,
 }) {
@@ -289,10 +385,11 @@ export default function DataTable({
       </div>
     );
   } else if (data.length === 0) {
+    const conBusqueda = Boolean(search) && !filtrosActivos;
     contenido = (
       <div className="data-table__mensaje">
-        <IconoFicha nombre={search ? 'search' : 'inbox'} tono="neutro" />
-        <p role="status">{search ? textoSinResultados(appliedSearch) : emptyMessage}</p>
+        <IconoFicha nombre={search || filtrosActivos ? 'search' : 'inbox'} tono="neutro" />
+        <p role="status">{conBusqueda ? textoSinResultados(appliedSearch) : emptyMessage}</p>
         {emptyAction}
       </div>
     );
@@ -306,9 +403,17 @@ export default function DataTable({
         renderActions={renderActions}
         actionsHeader={actionsHeader}
         etiquetas={etiquetasActivo}
+        sort={sort}
+        onSortChange={onSortChange}
       />
     );
   }
+
+  const hayOrden = onSortChange && columns.some((c) => c.sortable);
+  const ordenar =
+    hayOrden && !esEscritorio ? (
+      <SelectorOrden columns={columns} sort={sort} onSortChange={onSortChange} />
+    ) : null;
 
   return (
     <section className="data-table">
@@ -318,6 +423,7 @@ export default function DataTable({
         includeInactive={includeInactive}
         onIncludeInactiveChange={onIncludeInactiveChange}
         filters={filters}
+        ordenar={ordenar}
       />
       {contenido}
       {page && <Paginacion {...page} onPageChange={onPageChange} isLoading={isLoading} />}

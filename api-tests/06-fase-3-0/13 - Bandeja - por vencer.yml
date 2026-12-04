@@ -1,0 +1,29 @@
+info:
+  name: Bandeja - por vencer
+  type: http
+  seq: 13
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/solicitudes?porVencer=true&page=0&size=50"
+  auth:
+    type: bearer
+    token: "{{tokenSup}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("200 y todo elemento es porVencer, no resuelto ni cerrado", function () {
+          expect(res.getStatus()).to.equal(200);
+          res.getBody().content.forEach(function (s) {
+            expect(s.porVencer).to.equal(true);
+            expect(["RESUELTA", "CERRADA"]).to.not.include(s.estadoCodigo);
+          });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
