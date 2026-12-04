@@ -1,6 +1,6 @@
 # UAT de la Fase 3.0: filtros de fecha y sesión única
 
-> **Estado: guion preparado, sin ejecutar.** Este documento define los casos de aceptación de usuario (UAT) de las mejoras de la Fase 3.0 (issue #437). Todos los resultados están **Pendientes de ejecución**: no se ha registrado ninguna ejecución, captura ni fecha. Quien ejecute cada caso rellena la columna de resultado y guarda la evidencia según la sección [Evidencia](#evidencia).
+> **Estado: verificación por API ejecutada en local el 2026-12-04; pendiente la ejecución en pantalla.** Este documento define los casos de aceptación de usuario (UAT) de las mejoras de la Fase 3.0 (issue #437). Los pasos que dependen del backend (sesión única, cierre forzado, filtros y dashboard) se verificaron por API contra un *Docker Compose* local con el perfil `demo`: [evidencia](evidencias/uat-fase-3-0/verificacion-api-local.md). Sigue **pendiente de ejecución** todo lo que se ve en pantalla (textos, atajos, avisos, capturas), la inactividad de 30 min (UAT-16) y la prueba a 375 px (UAT-17). Esa ejecución la hace una persona del equipo que no desarrolló la funcionalidad y rellena las columnas de resultado y la sección [Evidencia](#evidencia).
 > Relacionados: [Estrategia de pruebas §7.2](estrategia-pruebas.md#72-pruebas-de-aceptación-de-usuario-uat) · [API REST §1.3 y §3.4](../02-diseno/api-rest.md) · [ADR-015](../02-diseno/decisiones-arquitectura.md#adr-015--zona-horaria-americalima-para-los-rangos-de-fecha) · [ADR-016](../02-diseno/decisiones-arquitectura.md#adr-016--sesión-única-por-cuenta) · colección de API en [`api-tests/`](../../api-tests/README.md) · formato previo: [UAT-09 y UAT-10](evidencia-uat-09-10.md)
 
 ## 1. Alcance y reglas de ejecución
@@ -155,10 +155,10 @@ Instrucciones para quien ejecute:
 
 | Caso | Fecha | Entorno y commit | Navegador | Ejecutó | Resultado global | Evidencia |
 |:---|:---|:---|:---|:---|:---|:---|
-| UAT-11 | — | — | — | — | Pendiente de ejecución | — |
-| UAT-12 | — | — | — | — | Pendiente de ejecución | — |
-| UAT-13 | — | — | — | — | Pendiente de ejecución | — |
-| UAT-14 | — | — | — | — | Pendiente de ejecución | — |
-| UAT-15 | — | — | — | — | Pendiente de ejecución | — |
+| UAT-11 | 2026-12-04 | Compose local `demo`, commit `bd189ba` | API (sin navegador) | Claude Code (por encargo de `andremelzc`) | Parcial: pasos 1, 3, 4, 5 y 6 verificados por API; pantalla pendiente | [verificacion-api-local.md](evidencias/uat-fase-3-0/verificacion-api-local.md) |
+| UAT-12 | 2026-12-04 | Compose local `demo`, commit `bd189ba` | API (sin navegador) | Claude Code (por encargo de `andremelzc`) | Parcial: pasos 1, 2, 5, 6, 7 y 8 verificados por API; por vencer sin casos positivos en el seed; pantalla pendiente | [verificacion-api-local.md](evidencias/uat-fase-3-0/verificacion-api-local.md) |
+| UAT-13 | 2026-12-04 | Compose local `demo`, commit `bd189ba` | API (sin navegador) | Claude Code (por encargo de `andremelzc`) | Parcial: pasos 1, 3, 4 (estructura), 6 a 10 verificados por API; variación y cumplimiento de SLA sin datos en el seed; pantalla pendiente | [verificacion-api-local.md](evidencias/uat-fase-3-0/verificacion-api-local.md) |
+| UAT-14 | 2026-12-04 | Compose local `demo`, commit `bd189ba` | API con dos ids de dispositivo (sin navegador) | Claude Code (por encargo de `andremelzc`) | Parcial: pasos 1 a 7 y 9 verificados por API; paso 8 (registro) y pantalla pendientes | [verificacion-api-local.md](evidencias/uat-fase-3-0/verificacion-api-local.md) |
+| UAT-15 | 2026-12-04 | Compose local `demo`, commit `bd189ba` | API (sin navegador) | Claude Code (por encargo de `andremelzc`) | Parcial: pasos 1, 2, 4, 5, 6, 7 y 8 y el indicador de sesión activa verificados por API; pantalla del admin pendiente | [verificacion-api-local.md](evidencias/uat-fase-3-0/verificacion-api-local.md) |
 | UAT-16 | — | — | — | — | Pendiente de ejecución | — |
 | UAT-17 | — | — | — | — | Pendiente de ejecución | — |
