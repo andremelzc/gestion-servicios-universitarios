@@ -175,6 +175,8 @@ Los casos de la Fase 3.0 están detallados paso a paso en [`uat-fase-3-0.md`](ua
 
 Protocolo, tareas, cuestionario SUS y criterios en [UX/UI §7](../01-definicion/ux-ui-prototipo.md#7-evaluación-de-usabilidad) (≥ 5 participantes ajenos al equipo).
 
+Las tareas nuevas de la Fase 3.0 (filtros de fecha y dashboard) tienen su propio guion y protocolo en [`usabilidad-filtros-dashboard.md`](usabilidad-filtros-dashboard.md), que complementa el SUS del issue #182 (resultados pendientes de ejecución).
+
 ---
 
 ## 8. Pruebas de carga y estrés
