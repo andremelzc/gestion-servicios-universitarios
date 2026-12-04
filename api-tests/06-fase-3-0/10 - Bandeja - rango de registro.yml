@@ -1,0 +1,38 @@
+info:
+  name: Bandeja - rango de registro
+  type: http
+  seq: 10
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/solicitudes?desde={{desde}}&hasta={{hasta}}&page=0&size=50"
+  auth:
+    type: bearer
+    token: "{{tokenSup}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const hoyLima = (dias) => new Date(Date.now() - 5 * 3600 * 1000 + dias * 86400000).toISOString().slice(0, 10);
+        const fechaLima = (iso) => new Date(new Date(iso).getTime() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+        bru.setVar("desde", hoyLima(-29));
+        bru.setVar("hasta", hoyLima(0));
+    - type: tests
+      code: |-
+        const hoyLima = (dias) => new Date(Date.now() - 5 * 3600 * 1000 + dias * 86400000).toISOString().slice(0, 10);
+        const fechaLima = (iso) => new Date(new Date(iso).getTime() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+        const body = res.getBody();
+        test("200 y todas las solicitudes registradas dentro del rango (hora de Lima)", function () {
+          expect(res.getStatus()).to.equal(200);
+          body.content.forEach(function (s) {
+            expect(fechaLima(s.fechaRegistro) >= bru.getVar("desde")).to.equal(true);
+            expect(fechaLima(s.fechaRegistro) <= bru.getVar("hasta")).to.equal(true);
+          });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

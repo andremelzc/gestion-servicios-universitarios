@@ -1,0 +1,23 @@
+info:
+  name: Bandeja - busqueda por solicitante
+  type: http
+  seq: 14
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/solicitudes?q=estudiante1&page=0&size=10"
+  auth:
+    type: bearer
+    token: "{{tokenSup}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("200 (la busqueda acepta nombre, apellido o codigo institucional del solicitante)", function () { expect(res.getStatus()).to.equal(200); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

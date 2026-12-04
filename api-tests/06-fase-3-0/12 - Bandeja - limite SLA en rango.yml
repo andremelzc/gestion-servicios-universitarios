@@ -1,0 +1,37 @@
+info:
+  name: Bandeja - limite SLA en rango
+  type: http
+  seq: 12
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/solicitudes?limiteDesde={{desde}}&limiteHasta={{hasta}}&page=0&size=50"
+  auth:
+    type: bearer
+    token: "{{tokenSup}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const hoyLima = (dias) => new Date(Date.now() - 5 * 3600 * 1000 + dias * 86400000).toISOString().slice(0, 10);
+        const fechaLima = (iso) => new Date(new Date(iso).getTime() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+        bru.setVar("desde", hoyLima(-60));
+        bru.setVar("hasta", hoyLima(60));
+    - type: tests
+      code: |-
+        const hoyLima = (dias) => new Date(Date.now() - 5 * 3600 * 1000 + dias * 86400000).toISOString().slice(0, 10);
+        const fechaLima = (iso) => new Date(new Date(iso).getTime() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+        test("200 y fechaLimiteSla dentro del rango", function () {
+          expect(res.getStatus()).to.equal(200);
+          res.getBody().content.forEach(function (s) {
+            expect(fechaLima(s.fechaLimiteSla) >= bru.getVar("desde")).to.equal(true);
+            expect(fechaLima(s.fechaLimiteSla) <= bru.getVar("hasta")).to.equal(true);
+          });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

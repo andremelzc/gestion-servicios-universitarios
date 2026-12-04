@@ -1,0 +1,28 @@
+info:
+  name: Mis solicitudes - desde manana sin resultados
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/solicitudes/mis-solicitudes?desde={{manana}}&q=a"
+  auth:
+    type: bearer
+    token: "{{tokenEst}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const hoyLima = (dias) => new Date(Date.now() - 5 * 3600 * 1000 + dias * 86400000).toISOString().slice(0, 10);
+        const fechaLima = (iso) => new Date(new Date(iso).getTime() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+        bru.setVar("manana", hoyLima(1));
+    - type: tests
+      code: |-
+        test("200 y ninguna solicitud registrada a partir de manana", function () { expect(res.getStatus()).to.equal(200); expect(res.getBody().content.length).to.equal(0); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

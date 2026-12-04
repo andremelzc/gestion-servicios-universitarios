@@ -1,0 +1,23 @@
+info:
+  name: Dashboard - tecnico con idTecnico ajeno se ignora
+  type: http
+  seq: 19
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/dashboard/kpis?idTecnico=1"
+  auth:
+    type: bearer
+    token: "{{tokenTec}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("200 y mismas registradas que sin idTecnico (el tecnico solo ve lo suyo)", function () { expect(res.getStatus()).to.equal(200); expect(res.getBody().registradas).to.equal(bru.getVar("registradasTec")); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

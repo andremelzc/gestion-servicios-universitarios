@@ -1,0 +1,23 @@
+info:
+  name: Dashboard - estudiante sin acceso (403)
+  type: http
+  seq: 24
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/dashboard/kpis"
+  auth:
+    type: bearer
+    token: "{{tokenEst}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("403 para ESTUDIANTE", function () { expect(res.getStatus()).to.equal(403); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

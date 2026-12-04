@@ -1,0 +1,23 @@
+info:
+  name: Cierre forzado - sin sesion activa (409)
+  type: http
+  seq: 40
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/v1/admin/usuarios/{{tokenE3Id}}/sesion"
+  auth:
+    type: bearer
+    token: "{{tokenAdmin}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("409 porque ya no hay sesion", function () { expect(res.getStatus()).to.equal(409); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -1,0 +1,32 @@
+info:
+  name: Dashboard - KPIs con comparar (supervisor)
+  type: http
+  seq: 16
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/dashboard/kpis?comparar=true"
+  auth:
+    type: bearer
+    token: "{{tokenSup}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const b = res.getBody();
+        test("200, periodo con offset -05:00, anterior y variacion presentes", function () {
+          expect(res.getStatus()).to.equal(200);
+          expect(b.desde).to.match(/-05:00$/);
+          expect(b.hasta).to.match(/-05:00$/);
+          expect(b).to.have.property("resueltasEnPeriodo");
+          expect(b.anterior).to.be.an("object");
+          expect(b.variacion).to.be.an("object");
+          if (b.cumplimientoSla !== null) { expect(b.cumplimientoSla).to.be.within(0, 100); }
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
