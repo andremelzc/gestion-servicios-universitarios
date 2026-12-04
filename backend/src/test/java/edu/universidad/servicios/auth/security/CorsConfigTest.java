@@ -131,7 +131,10 @@ class CorsConfigTest {
     @Import({
             SecurityConfig.class,
             JwtAuthenticationFilter.class,
-            JwtService.class
+            JwtService.class,
+            ProblemaSeguridad.class,
+            RestAuthenticationEntryPoint.class,
+            RestAccessDeniedHandler.class
     })
     static class SecurityTestConfiguration {
     }

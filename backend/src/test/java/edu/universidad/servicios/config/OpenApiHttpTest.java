@@ -15,6 +15,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import edu.universidad.servicios.auth.security.JwtAuthenticationFilter;
 import edu.universidad.servicios.auth.security.JwtService;
+import edu.universidad.servicios.auth.security.ProblemaSeguridad;
+import edu.universidad.servicios.auth.security.RestAccessDeniedHandler;
+import edu.universidad.servicios.auth.security.RestAuthenticationEntryPoint;
 import edu.universidad.servicios.auth.security.SecurityConfig;
 import edu.universidad.servicios.common.config.OpenApiConfig;
 import edu.universidad.servicios.dashboard.controller.DashboardController;
@@ -108,7 +111,7 @@ class OpenApiHttpTest {
 
             // La documentación es pública, pero la operación documentada sigue protegida.
             mvc.perform(get("/api/v1/dashboard/kpis")).andExpect(
-                status().isForbidden()
+                status().isUnauthorized()
             );
             verifyNoInteractions(
                 ctx.getBean(DashboardService.class),
@@ -248,6 +251,9 @@ class OpenApiHttpTest {
         SecurityConfig.class,
         JwtAuthenticationFilter.class,
         JwtService.class,
+        ProblemaSeguridad.class,
+        RestAuthenticationEntryPoint.class,
+        RestAccessDeniedHandler.class,
         DashboardController.class,
     })
     static class HttpConfiguration {}
