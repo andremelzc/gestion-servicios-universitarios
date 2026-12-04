@@ -7,7 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.universidad.servicios.auth.security.JwtService;
+import edu.universidad.servicios.auth.sesion.SesionService;
 import edu.universidad.servicios.config.AbstractIntegrationTest;
+import edu.universidad.servicios.config.TokenTestSupport;
 import edu.universidad.servicios.usuario.repository.UsuarioRepository;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +40,7 @@ class SolicitudFiltrosIT extends AbstractIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private JwtService jwt;
+    @Autowired private SesionService sesiones;
     @Autowired private UsuarioRepository usuarios;
     @Autowired private JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();
@@ -146,7 +149,7 @@ class SolicitudFiltrosIT extends AbstractIntegrationTest {
     }
 
     private String token(String correo) {
-        return jwt.generateToken(usuarios.findByCorreo(correo).orElseThrow());
+        return TokenTestSupport.token(jwt, sesiones, usuarios.findByCorreo(correo).orElseThrow());
     }
 
     private JsonNode bandeja(String token, String query) throws Exception {
