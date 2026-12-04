@@ -1,0 +1,35 @@
+info:
+  name: Login Supervisor (carpeta)
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "correo": "supervisor.demo@universidad.edu",
+        "password": "contraseña123_",
+        "idDispositivo": "bruno-ci-supervisor"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const data = res.getBody();
+        if (data && data.token) {
+          bru.setVar("tokenSup", data.token);
+          bru.setVar("tokenSupId", data.usuario.id);
+        }
+    - type: tests
+      code: |-
+        test("login supervisor 200", function () { expect(res.getStatus()).to.equal(200); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

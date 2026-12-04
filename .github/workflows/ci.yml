@@ -134,14 +134,14 @@ jobs:
       - name: Ejecutar Colección de API Completa con Bruno CLI (QA-12 / CA-11)
         working-directory: api-tests
         run: |
-          npx -y @usebruno/cli run "01-auth/04 - Iniciar Sesion (Estudiante 1).yml" 02-solicitudes "01-auth/02 - Iniciar Sesion (Supervisor TI).yml" "03-gestion/01 - Listar Bandeja Operativa General.yml" "03-gestion/02 - Evaluar Solicitud (Supervisor o Admin).yml" "03-gestion/03 - Asignar Tecnico a Solicitud.yml" "03-gestion/07 - Listar Tecnicos con Carga de Trabajo.yml" "01-auth/03 - Iniciar Sesion (Tecnico TI).yml" "03-gestion/04 - Iniciar Atencion de Solicitud.yml" "01-auth/01 - Iniciar Sesion (Admin).yml" "03-gestion/05 - Resolver Solicitud (Multipart con Informe).yml" "03-gestion/06 - Cerrar Solicitud con Conformidad.yml" 04-dashboard 05-catalogos --env ci
+          npx -y @usebruno/cli run "01-auth/04 - Iniciar Sesion (Estudiante 1).yml" 02-solicitudes "01-auth/02 - Iniciar Sesion (Supervisor TI).yml" "03-gestion/01 - Listar Bandeja Operativa General.yml" "03-gestion/02 - Evaluar Solicitud (Supervisor o Admin).yml" "03-gestion/03 - Asignar Tecnico a Solicitud.yml" "03-gestion/07 - Listar Tecnicos con Carga de Trabajo.yml" "01-auth/03 - Iniciar Sesion (Tecnico TI).yml" "03-gestion/04 - Iniciar Atencion de Solicitud.yml" "01-auth/01 - Iniciar Sesion (Admin).yml" "03-gestion/05 - Resolver Solicitud (Multipart con Informe).yml" "03-gestion/06 - Cerrar Solicitud con Conformidad.yml" 04-dashboard 05-catalogos 06-fase-3-0 --env ci
 
       - name: Generar Reporte de Ejecución de Colección
         if: always()
         working-directory: api-tests
         run: |
           mkdir -p reports
-          npx -y @usebruno/cli run "01-auth/04 - Iniciar Sesion (Estudiante 1).yml" 02-solicitudes "01-auth/02 - Iniciar Sesion (Supervisor TI).yml" "03-gestion/01 - Listar Bandeja Operativa General.yml" "03-gestion/02 - Evaluar Solicitud (Supervisor o Admin).yml" "03-gestion/03 - Asignar Tecnico a Solicitud.yml" "03-gestion/07 - Listar Tecnicos con Carga de Trabajo.yml" "01-auth/03 - Iniciar Sesion (Tecnico TI).yml" "03-gestion/04 - Iniciar Atencion de Solicitud.yml" "01-auth/01 - Iniciar Sesion (Admin).yml" "03-gestion/05 - Resolver Solicitud (Multipart con Informe).yml" "03-gestion/06 - Cerrar Solicitud con Conformidad.yml" 04-dashboard 05-catalogos --env ci --output reports/bruno-report.json --format json --reporter-skip-headers "Authorization" || true
+          npx -y @usebruno/cli run "01-auth/04 - Iniciar Sesion (Estudiante 1).yml" 02-solicitudes "01-auth/02 - Iniciar Sesion (Supervisor TI).yml" "03-gestion/01 - Listar Bandeja Operativa General.yml" "03-gestion/02 - Evaluar Solicitud (Supervisor o Admin).yml" "03-gestion/03 - Asignar Tecnico a Solicitud.yml" "03-gestion/07 - Listar Tecnicos con Carga de Trabajo.yml" "01-auth/03 - Iniciar Sesion (Tecnico TI).yml" "03-gestion/04 - Iniciar Atencion de Solicitud.yml" "01-auth/01 - Iniciar Sesion (Admin).yml" "03-gestion/05 - Resolver Solicitud (Multipart con Informe).yml" "03-gestion/06 - Cerrar Solicitud con Conformidad.yml" 04-dashboard 05-catalogos 06-fase-3-0 --env ci --output reports/bruno-report.json --format json --reporter-skip-headers "Authorization" || true
 
       - name: Publicar Reporte de Pruebas de API Bruno
         if: always()

@@ -1,0 +1,23 @@
+info:
+  name: Cierre forzado - estado sin sesion
+  type: http
+  seq: 42
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/admin/usuarios/{{tokenE3Id}}/sesion"
+  auth:
+    type: bearer
+    token: "{{tokenAdmin}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("200 con activa=false", function () { expect(res.getStatus()).to.equal(200); expect(res.getBody().activa).to.equal(false); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

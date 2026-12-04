@@ -1,0 +1,26 @@
+info:
+  name: Dashboard - tendencia por mes inicia en dia 1
+  type: http
+  seq: 27
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/dashboard/tendencia?granularidad=mes"
+  auth:
+    type: bearer
+    token: "{{tokenAdmin}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("200 y cada inicio es dia 1", function () {
+          expect(res.getStatus()).to.equal(200);
+          res.getBody().forEach(function (p) { expect(p.inicio.slice(8, 10)).to.equal("01"); });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

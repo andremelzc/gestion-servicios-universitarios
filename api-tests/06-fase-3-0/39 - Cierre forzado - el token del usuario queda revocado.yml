@@ -1,0 +1,23 @@
+info:
+  name: Cierre forzado - el token del usuario queda revocado
+  type: http
+  seq: 39
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/auth/me"
+  auth:
+    type: bearer
+    token: "{{tokenE3}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("401 sesion-revocada", function () { expect(res.getStatus()).to.equal(401); expect(res.getBody().codigo).to.equal("sesion-revocada"); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

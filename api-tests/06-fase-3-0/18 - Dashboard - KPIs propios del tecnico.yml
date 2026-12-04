@@ -1,0 +1,23 @@
+info:
+  name: Dashboard - KPIs propios del tecnico
+  type: http
+  seq: 18
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/dashboard/kpis"
+  auth:
+    type: bearer
+    token: "{{tokenTec}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("200 y se guarda registradas del tecnico", function () { expect(res.getStatus()).to.equal(200); bru.setVar("registradasTec", res.getBody().registradas); });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

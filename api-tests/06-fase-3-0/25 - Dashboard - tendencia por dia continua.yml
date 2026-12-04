@@ -1,0 +1,34 @@
+info:
+  name: Dashboard - tendencia por dia continua
+  type: http
+  seq: 25
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/dashboard/tendencia?granularidad=dia&desde={{desde}}&hasta={{hasta}}"
+  auth:
+    type: bearer
+    token: "{{tokenAdmin}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const hoyLima = (dias) => new Date(Date.now() - 5 * 3600 * 1000 + dias * 86400000).toISOString().slice(0, 10);
+        const fechaLima = (iso) => new Date(new Date(iso).getTime() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+        bru.setVar("desde", hoyLima(-6));
+        bru.setVar("hasta", hoyLima(0));
+    - type: tests
+      code: |-
+        const b = res.getBody();
+        test("200 y 7 puntos (serie continua con ceros) con inicio yyyy-MM-dd", function () {
+          expect(res.getStatus()).to.equal(200);
+          expect(b.length).to.equal(7);
+          b.forEach(function (p) { expect(p.inicio).to.match(/^\d{4}-\d{2}-\d{2}$/); expect(p.valor).to.be.at.least(0); });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
