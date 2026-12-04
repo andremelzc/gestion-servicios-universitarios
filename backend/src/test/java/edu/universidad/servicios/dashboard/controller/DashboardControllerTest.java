@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import edu.universidad.servicios.auth.security.UsuarioDetails;
+import edu.universidad.servicios.dashboard.repository.DashboardConsulta;
 import edu.universidad.servicios.dashboard.repository.DashboardKpis;
 import edu.universidad.servicios.dashboard.repository.DashboardRepository;
 import edu.universidad.servicios.usuario.domain.Area;
@@ -32,7 +33,7 @@ class DashboardControllerTest {
 
     private static final LocalDate DESDE = LocalDate.of(2026, 10, 1);
     private static final LocalDate HASTA = LocalDate.of(2026, 10, 15);
-    private static final String[] RUTAS = {"kpis", "por-categoria", "por-prioridad", "por-estado", "por-responsable", "vencidas"};
+    private static final String[] RUTAS = {"kpis", "por-categoria", "por-prioridad", "por-estado", "por-responsable", "tendencia", "vencidas"};
 
     @Autowired
     private MockMvc mvc;
@@ -43,8 +44,8 @@ class DashboardControllerTest {
     @Test
     void administradorPuedeConsultarLosSeisEndpointsConFiltros() throws Exception {
         UsuarioDetails admin = principal("ROLE_ADMIN", 1L, null);
-        when(repository.kpis(DESDE, HASTA, 2, null))
-            .thenReturn(new DashboardKpis(3, 1, 2, new BigDecimal("4.0"), 1));
+        when(repository.kpis(consulta(2, null)))
+            .thenReturn(new DashboardKpis(3, 1, 2, new BigDecimal("4.0"), 1, 2, 1));
 
         for (String ruta : RUTAS) {
             mvc.perform(get("/api/v1/dashboard/" + ruta)
@@ -52,12 +53,13 @@ class DashboardControllerTest {
                     .param("idArea", "2").with(user(admin)))
                 .andExpect(status().isOk());
         }
-        verify(repository).kpis(DESDE, HASTA, 2, null);
-        verify(repository).porCategoria(DESDE, HASTA, 2, null);
-        verify(repository).porPrioridad(DESDE, HASTA, 2, null);
-        verify(repository).porEstado(DESDE, HASTA, 2, null);
-        verify(repository).porResponsable(DESDE, HASTA, 2, null);
-        verify(repository).vencidas(DESDE, HASTA, 2, null, PageRequest.of(0, 20));
+        verify(repository).kpis(consulta(2, null));
+        verify(repository).porCategoria(consulta(2, null));
+        verify(repository).porPrioridad(consulta(2, null));
+        verify(repository).porEstado(consulta(2, null));
+        verify(repository).porResponsable(consulta(2, null));
+        verify(repository).tendenciaDiaria(consulta(2, null));
+        verify(repository).vencidas(consulta(2, null), PageRequest.of(0, 20));
     }
 
     @Test
@@ -73,29 +75,29 @@ class DashboardControllerTest {
     @Test
     void supervisorNoPuedeSuplantarElAreaDeOtraPersona() throws Exception {
         UsuarioDetails supervisor = principal("ROLE_SUPERVISOR", 4L, 3);
-        when(repository.kpis(DESDE, HASTA, 3, null))
-            .thenReturn(new DashboardKpis(0, 0, 0, null, 0));
+        when(repository.kpis(consulta(3, null)))
+            .thenReturn(new DashboardKpis(0, 0, 0, null, 0, 0, 0));
 
         mvc.perform(get("/api/v1/dashboard/kpis")
                 .param("desde", "2026-10-01").param("hasta", "2026-10-15")
                 .param("idArea", "99").with(user(supervisor)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.registradas").value(0));
-        verify(repository).kpis(DESDE, HASTA, 3, null);
+        verify(repository).kpis(consulta(3, null));
     }
 
     @Test
     void tecnicoSoloVeSusSolicitudes() throws Exception {
         UsuarioDetails tecnico = principal("ROLE_TECNICO", 8L, 3);
-        when(repository.kpis(DESDE, HASTA, null, 8L))
-            .thenReturn(new DashboardKpis(8, 5, 3, new BigDecimal("2.5"), 2));
+        when(repository.kpis(consulta(null, 8L)))
+            .thenReturn(new DashboardKpis(8, 5, 3, new BigDecimal("2.5"), 2, 3, 3));
 
         mvc.perform(get("/api/v1/dashboard/kpis")
                 .param("desde", "2026-10-01").param("hasta", "2026-10-15")
                 .param("idArea", "99").with(user(tecnico)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.registradas").value(8));
-        verify(repository).kpis(DESDE, HASTA, null, 8L);
+        verify(repository).kpis(consulta(null, 8L));
     }
 
     @Test
@@ -116,6 +118,36 @@ class DashboardControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.paths['/api/v1/dashboard/kpis'].get").exists())
             .andExpect(jsonPath("$.paths['/api/v1/dashboard/vencidas'].get").exists());
+    }
+
+    @Test
+    void filtrosNuevosLlegaAlRepositorioYTecnicoIgnoraIdTecnicoAjeno() throws Exception {
+        UsuarioDetails tecnico = principal("ROLE_TECNICO", 8L, 3);
+        when(repository.kpis(DashboardConsulta.de(DESDE, HASTA, null, 8L, 2, 3, "ASIGNADA", true)))
+            .thenReturn(new DashboardKpis(1, 1, 0, null, 1, 0, 0));
+
+        mvc.perform(get("/api/v1/dashboard/kpis")
+                .param("desde", "2026-10-01").param("hasta", "2026-10-15")
+                .param("idCategoria", "2").param("idPrioridad", "3").param("estado", "asignada")
+                .param("idTecnico", "99").param("soloVencidas", "true").with(user(tecnico)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.registradas").value(1))
+            .andExpect(jsonPath("$.anterior").doesNotExist())
+            .andExpect(jsonPath("$.variacion").doesNotExist());
+    }
+
+    @Test
+    void tendenciaRechazaGranularidadInvalidaYEstadoDesconocido() throws Exception {
+        UsuarioDetails admin = principal("ROLE_ADMIN", 1L, null);
+        mvc.perform(get("/api/v1/dashboard/tendencia").param("granularidad", "anio").with(user(admin)))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/dashboard/kpis").param("estado", "XYZ").with(user(admin)))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(repository);
+    }
+
+    private DashboardConsulta consulta(Integer idArea, Long idTecnico) {
+        return DashboardConsulta.de(DESDE, HASTA, idArea, idTecnico);
     }
 
     private UsuarioDetails principal(String rolNombre, Long id, Integer idArea) {

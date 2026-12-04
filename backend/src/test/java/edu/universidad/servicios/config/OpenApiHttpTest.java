@@ -138,7 +138,7 @@ class OpenApiHttpTest {
             when(repository.findByCorreo(usuario.getCorreo())).thenReturn(
                 java.util.Optional.of(usuario)
             );
-            when(dashboard.kpis(usuario, null, null, null)).thenReturn(
+            when(dashboard.kpis(usuario, new edu.universidad.servicios.dashboard.service.DashboardFiltros(null, null, null, null, null, null, null, null), false)).thenReturn(
                 new edu.universidad.servicios.dashboard.dto.KpisResponse(
                     null,
                     null,
@@ -147,7 +147,11 @@ class OpenApiHttpTest {
                     2,
                     66.67,
                     4.0,
-                    0
+                    0,
+                    2,
+                    100.0,
+                    null,
+                    null
                 )
             );
             String token = ctx.getBean(JwtService.class).generateToken(usuario);
@@ -166,7 +170,7 @@ class OpenApiHttpTest {
                 .andExpect(jsonPath("$.atendidas").value(2));
 
             verify(repository).findByCorreo(usuario.getCorreo());
-            verify(dashboard).kpis(usuario, null, null, null);
+            verify(dashboard).kpis(usuario, new edu.universidad.servicios.dashboard.service.DashboardFiltros(null, null, null, null, null, null, null, null), false);
         });
     }
 
