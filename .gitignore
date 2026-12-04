@@ -22,3 +22,8 @@ storage/
 .vercel
 .env*
 !.env.example
+
+# Archivos de trabajo locales (volcados de issues y scripts de análisis puntuales)
+/issues*.json
+/steps.json
+/analyze*.ps1
