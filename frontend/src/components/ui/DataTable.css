@@ -388,3 +388,28 @@
 .data-table__celda--acciones .data-table__acciones {
   flex-wrap: nowrap;
 }
+
+/* Cabecera ordenable: el botón ocupa toda la celda (objetivo ≥ 44 px) y el foco se ve. */
+.data-table__orden {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: -12px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.data-table__orden:hover {
+  color: var(--dt-primary);
+}
+
+.data-table__tabla th[aria-sort='ascending'],
+.data-table__tabla th[aria-sort='descending'] {
+  color: var(--dt-primary);
+}
