@@ -348,6 +348,25 @@ describe('BandejaTecnicoPage · filtros (#431)', () => {
     );
   const ultima = (consultas) => consultas[consultas.length - 1];
 
+  it('filtra por fecha de resolución, cierre y SLA y lo refleja en la URL y en chips', async () => {
+    const { consultas } = bandejaConEstado();
+    renderConUrl();
+    await screen.findByRole('list', { name: 'Solicitudes asignadas' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Más fechas' }));
+    const grupo = screen.getByRole('group', { name: 'Fecha límite de SLA' });
+    await userEvent.click(within(grupo).getByRole('radio', { name: 'Última semana' }));
+
+    await waitFor(() => expect(ultima(consultas).has('limiteDesde')).toBe(true));
+    expect(ultima(consultas).get('limiteHasta')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(ubicacion.search).toContain('limPeriodo=semana');
+    expect(screen.queryByText(/Solo hay fecha de resolución/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /^Quitar filtro Límite SLA: / }));
+    await waitFor(() => expect(ultima(consultas).has('limiteDesde')).toBe(false));
+    expect(ubicacion.search).not.toContain('limPeriodo');
+  });
+
   it('filtra por periodo, urgencia y prioridad, y los escribe en la URL', async () => {
     const { consultas } = bandejaConEstado();
     renderConUrl();
